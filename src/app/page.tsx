@@ -10,11 +10,13 @@ import MultiUploadProgress from '@/components/MultiUploadProgress'
 import LogoutAnimation from '@/components/LogoutAnimation'
 import TimeBasedBackground from '@/components/TimeBasedBackground'
 import MovilidadForm from '@/components/MovilidadForm'
+import GastoReparableForm from '@/components/GastoReparableForm'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { useTimeOfDay } from '@/hooks/useTimeOfDay'
 import { useNotifications } from '@/hooks/useNotifications'
 import { FadeIn, SlideUp, ScaleIn, AnimatedCard } from '@/components/animations'
-import { motion } from 'framer-motion'
+import { motion, AnimatePresence } from 'framer-motion'
+import gsap from 'gsap'
 
 interface Invoice {
   id: string
@@ -56,6 +58,18 @@ interface Invoice {
   // Tipo de operación
   tipoOperacion?: string
   nroRendicion?: string
+  // Campos adicionales OCR y edición
+  anotacionManuscrita?: string
+  conceptoGasto?: string
+  glosaEditada?: string
+  resumenItems?: string
+  observacion?: string
+  imageRotation?: number
+  // Usuario que creó la factura
+  user?: {
+    name?: string
+    email?: string
+  }
 }
 
 interface Rendicion {
@@ -64,6 +78,7 @@ interface Rendicion {
   NroRend: number
   CodLocal?: string
   NroCajaChica?: number
+  DesEmpresa?: string
 }
 
 interface CajaChica {
@@ -71,6 +86,7 @@ interface CajaChica {
   CodEstado: string
   NroRend: number
   CodLocal?: string
+  DesEmpresa?: string
 }
 
 export default function HomePage() {
@@ -85,6 +101,7 @@ export default function HomePage() {
   const [loading, setLoading] = useState(true)
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null)
   const [filter, setFilter] = useState<string>('all')
+  const [estadoCierre, setEstadoCierre] = useState<'todas' | 'abiertas' | 'cerradas'>('abiertas') // Filtro abiertas/cerradas
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [selectionMode, setSelectionMode] = useState(false)
@@ -93,6 +110,9 @@ export default function HomePage() {
   const [uploadingFile, setUploadingFile] = useState<File | null>(null)
   const [pollingActive, setPollingActive] = useState(false)
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards')
+  const [columnCount, setColumnCount] = useState<4 | 5 | 6>(6) // Selector de columnas
+  const [modoTrabajo, setModoTrabajo] = useState(false) // Toggle para ver solo mis documentos
+  const [filtroUsuarioRend, setFiltroUsuarioRend] = useState<string>('') // Filtro por usuario en rendiciones
   const [nroRendicion, setNroRendicion] = useState('')
   const [rendiciones, setRendiciones] = useState<Rendicion[]>([])
   const [loadingRendiciones, setLoadingRendiciones] = useState(false)
@@ -101,8 +121,9 @@ export default function HomePage() {
   const [multiUploadProgress, setMultiUploadProgress] = useState<Array<{fileName: string, status: 'pending' | 'uploading' | 'success' | 'error', error?: string}>>([])
   const [showMultiUploadProgress, setShowMultiUploadProgress] = useState(false)
   const [showLogoutAnimation, setShowLogoutAnimation] = useState(false)
-  const [operationType, setOperationType] = useState<'RENDICION' | 'CAJA_CHICA' | 'PLANILLA_MOVILIDAD' | null>(null)
+  const [operationType, setOperationType] = useState<'RENDICION' | 'CAJA_CHICA' | 'PLANILLA_MOVILIDAD' | 'GASTO_REPARABLE' | null>(null)
   const [showMovilidadForm, setShowMovilidadForm] = useState(false)
+  const [showGastoReparableForm, setShowGastoReparableForm] = useState(false)
   const [pendingPlanillasCount, setPendingPlanillasCount] = useState(0)
   const [userPlanillasCount, setUserPlanillasCount] = useState({ pendientes: 0, aprobadas: 0, rechazadas: 0 })
   const [userPlanillas, setUserPlanillas] = useState<any[]>([])
@@ -111,13 +132,29 @@ export default function HomePage() {
   const [planillas, setPlanillas] = useState<any[]>([]) // 🆕 Para mostrar planillas en vista principal
   const [selectedPlanilla, setSelectedPlanilla] = useState<any | null>(null) // 🆕 Planilla seleccionada para ver detalles
   const [showPlanillaDetailModal, setShowPlanillaDetailModal] = useState(false) // 🆕 Modal de detalles de planilla
+  const [gastosReparables, setGastosReparables] = useState<any[]>([]) // Estado para gastos reparables
+  const [loadingGastosReparables, setLoadingGastosReparables] = useState(false)
+  const [selectedPlanillaType, setSelectedPlanillaType] = useState<'MOVILIDAD' | 'GASTO_REPARABLE' | null>(null) // Tipo de planilla seleccionada
+
+  // Estados para selección en bloque de gastos reparables
+  const [selectedGastosIds, setSelectedGastosIds] = useState<Set<string>>(new Set())
+  const [showBulkAssignGastosModal, setShowBulkAssignGastosModal] = useState(false)
+  const [bulkProcessingGastos, setBulkProcessingGastos] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false) // 🆕 Estado del menú hamburguesa
 
   // 🆕 Estados para asignación de destino de planilla
   const [assignDestinationType, setAssignDestinationType] = useState<'RENDICION' | 'CAJA_CHICA' | ''>('')
   const [assignRendicionNumber, setAssignRendicionNumber] = useState('')
   const [assignCajaChicaNumber, setAssignCajaChicaNumber] = useState('')
+  const [assignCodLocal, setAssignCodLocal] = useState('')
   const [assigningDestino, setAssigningDestino] = useState(false)
+
+  // Estados para ordenamiento de tabla de planillas de movilidad
+  const [sortColumn, setSortColumn] = useState<string>('')
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc')
+  const [availableRendiciones, setAvailableRendiciones] = useState<Rendicion[]>([])
+  const [availableCajasChicas, setAvailableCajasChicas] = useState<Rendicion[]>([])
+  const [loadingAvailableList, setLoadingAvailableList] = useState(false)
 
   const [showAssignNumberModal, setShowAssignNumberModal] = useState(false)
   const [assigningNumber, setAssigningNumber] = useState(false)
@@ -125,18 +162,45 @@ export default function HomePage() {
   const [newNumber, setNewNumber] = useState('')
   const [isPageVisible, setIsPageVisible] = useState(true) // Page Visibility API
 
+  // Estados para edición de factura en modal
+  const [editingObservacion, setEditingObservacion] = useState('')
+  const [editingConcepto, setEditingConcepto] = useState('')
+  const [imageRotation, setImageRotation] = useState(0)
+  const [savingInvoice, setSavingInvoice] = useState(false)
+  // Campos adicionales editables del documento
+  const [editingRucEmisor, setEditingRucEmisor] = useState('')
+  const [editingRazonSocial, setEditingRazonSocial] = useState('')
+  const [editingSerieNumero, setEditingSerieNumero] = useState('')
+  const [editingFecha, setEditingFecha] = useState('')
+  const [editingSubtotal, setEditingSubtotal] = useState('')
+  const [editingIgv, setEditingIgv] = useState('')
+  const [editingTotal, setEditingTotal] = useState('')
+  const [editingTipoDoc, setEditingTipoDoc] = useState('')
+  const [showEditMode, setShowEditMode] = useState(false) // Toggle para mostrar/ocultar edición avanzada
+  const [showAssignToModal, setShowAssignToModal] = useState(false)
+  const [assignToType, setAssignToType] = useState<'RENDICION' | 'CAJA_CHICA' | ''>('')
+  const [assignToNumber, setAssignToNumber] = useState('')
+
   // Helper function para obtener el nombre del tipo de documento
   const getDocumentTypeName = (plural = false, capitalized = true) => {
     if (!operationType) return plural ? 'documentos' : 'documento'
 
     const names = {
-      RENDICION: { singular: 'rendición', plural: 'rendiciones' },
+      RENDICION: { singular: 'rendicion', plural: 'rendiciones' },
       CAJA_CHICA: { singular: 'caja chica', plural: 'cajas chicas' },
-      PLANILLA_MOVILIDAD: { singular: 'planilla', plural: 'planillas' }
+      PLANILLA_MOVILIDAD: { singular: 'planilla', plural: 'planillas' },
+      GASTO_REPARABLE: { singular: 'gasto reparable', plural: 'gastos reparables' }
     }
 
     const name = plural ? names[operationType].plural : names[operationType].singular
     return capitalized ? name.charAt(0).toUpperCase() + name.slice(1) : name
+  }
+
+  // Helper function para obtener el CodLocal de una caja chica seleccionada
+  const getCodLocalFromNroRendicion = (nroRend: string): string | undefined => {
+    if (!nroRend || operationType !== 'CAJA_CHICA') return undefined
+    const found = rendiciones.find(r => String(r.NroRend) === String(nroRend))
+    return found?.CodLocal
   }
 
   // 🆕 Función para cargar planillas de movilidad
@@ -160,7 +224,123 @@ export default function HomePage() {
     }
   }, [])
 
-  // 🆕 Función para asignar planilla a rendición o caja chica
+  // Función para cargar gastos reparables
+  const loadGastosReparables = useCallback(async () => {
+    try {
+      console.log('🔄 Cargando gastos reparables...')
+      setLoadingGastosReparables(true)
+      setLoading(true)
+      const response = await fetch('/api/gastos-reparables')
+      const data = await response.json()
+      console.log('📊 Respuesta API gastos reparables:', data)
+      if (data.success) {
+        setGastosReparables(data.planillas || [])
+        console.log('📋 Gastos reparables cargados:', data.planillas?.length || 0)
+      } else {
+        console.error('❌ API retornó success: false')
+      }
+    } catch (error) {
+      console.error('❌ Error loading gastos reparables:', error)
+    } finally {
+      setLoadingGastosReparables(false)
+      setLoading(false)
+    }
+  }, [])
+
+  // Funciones para operaciones en bloque de gastos reparables
+  const toggleSelectGasto = (id: string) => {
+    setSelectedGastosIds(prev => {
+      const newSet = new Set(prev)
+      if (newSet.has(id)) {
+        newSet.delete(id)
+      } else {
+        newSet.add(id)
+      }
+      return newSet
+    })
+  }
+
+  const toggleSelectAllGastos = () => {
+    if (selectedGastosIds.size === gastosReparables.length) {
+      setSelectedGastosIds(new Set())
+    } else {
+      setSelectedGastosIds(new Set(gastosReparables.map(g => g.id)))
+    }
+  }
+
+  const handleBulkDeleteGastos = async () => {
+    if (selectedGastosIds.size === 0) return
+
+    if (!confirm(`¿Eliminar ${selectedGastosIds.size} planilla(s) seleccionada(s)?\n\nEsta acción no se puede deshacer.`)) {
+      return
+    }
+
+    try {
+      setBulkProcessingGastos(true)
+      const response = await fetch('/api/gastos-reparables/bulk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'delete',
+          ids: Array.from(selectedGastosIds)
+        })
+      })
+
+      const data = await response.json()
+      if (data.success) {
+        alert(`${data.deletedCount} planilla(s) eliminada(s)${data.skippedCount > 0 ? `\n${data.skippedCount} omitida(s) (aprobadas)` : ''}`)
+        setSelectedGastosIds(new Set())
+        loadGastosReparables()
+      } else {
+        alert(data.error || 'Error al eliminar')
+      }
+    } catch (error) {
+      console.error('Error eliminando en bloque:', error)
+      alert('Error al eliminar planillas')
+    } finally {
+      setBulkProcessingGastos(false)
+    }
+  }
+
+  const handleBulkAssignGastos = async (tipoOperacion: 'RENDICION' | 'CAJA_CHICA', nro: string) => {
+    if (selectedGastosIds.size === 0) return
+
+    try {
+      setBulkProcessingGastos(true)
+      const response = await fetch('/api/gastos-reparables/bulk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'assign',
+          ids: Array.from(selectedGastosIds),
+          tipoOperacion,
+          nroRendicion: tipoOperacion === 'RENDICION' ? nro : undefined,
+          nroCajaChica: tipoOperacion === 'CAJA_CHICA' ? nro : undefined
+        })
+      })
+
+      const data = await response.json()
+      if (data.success) {
+        let msg = `${data.assignedCount} planilla(s) asignada(s)`
+        if (data.skippedCount > 0) msg += `\n${data.skippedCount} omitida(s) (no aprobadas o ya asignadas)`
+        if (data.sqlServerSaved > 0) msg += `\n${data.sqlServerSaved} sincronizada(s) con SQL Server`
+        if (data.sqlServerErrors?.length > 0) msg += `\n\nErrores SQL:\n${data.sqlServerErrors.join('\n')}`
+        alert(msg)
+        setSelectedGastosIds(new Set())
+        setShowBulkAssignGastosModal(false)
+        loadGastosReparables()
+      } else {
+        alert(data.error || 'Error al asignar')
+      }
+    } catch (error) {
+      console.error('Error asignando en bloque:', error)
+      alert('Error al asignar planillas')
+    } finally {
+      setBulkProcessingGastos(false)
+    }
+  }
+
+  // 🆕 Función para asignar planilla a rendición o caja chica (soporta movilidad y gastos reparables)
   const handleAsignarDestino = async () => {
     if (!selectedPlanilla) return
 
@@ -184,7 +364,12 @@ export default function HomePage() {
     try {
       setAssigningDestino(true)
 
-      const response = await fetch(`/api/planillas-movilidad/${selectedPlanilla.id}/asignar-destino`, {
+      // Determinar la API según el tipo de planilla
+      const apiUrl = selectedPlanillaType === 'GASTO_REPARABLE'
+        ? `/api/gastos-reparables/${selectedPlanilla.id}/asignar-destino`
+        : `/api/planillas-movilidad/${selectedPlanilla.id}/asignar-destino`
+
+      const response = await fetch(apiUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -202,13 +387,18 @@ export default function HomePage() {
         // Actualizar planilla seleccionada con los nuevos datos
         setSelectedPlanilla(data.planilla)
 
-        // Recargar lista de planillas
-        loadPlanillas()
+        // Recargar lista según el tipo
+        if (selectedPlanillaType === 'GASTO_REPARABLE') {
+          loadGastosReparables()
+        } else {
+          loadPlanillas()
+        }
 
         // Limpiar formulario
         setAssignDestinationType('')
         setAssignRendicionNumber('')
         setAssignCajaChicaNumber('')
+        setAssignCodLocal('')
       } else {
         alert(data.error || 'Error al asignar planilla')
       }
@@ -218,6 +408,118 @@ export default function HomePage() {
     } finally {
       setAssigningDestino(false)
     }
+  }
+
+  // Función para eliminar planilla (solo SUPER_ADMIN y STAFF)
+  const handleEliminarPlanilla = async (planillaId: string, nroPlanilla?: string) => {
+    if (!confirm(`¿Estás seguro de eliminar la planilla ${nroPlanilla || planillaId}?\n\nEsta acción no se puede deshacer.`)) {
+      return
+    }
+
+    try {
+      const response = await fetch(`/api/planillas-movilidad/${planillaId}`, {
+        method: 'DELETE',
+      })
+
+      const data = await response.json()
+
+      if (data.success) {
+        alert(data.message)
+        setShowPlanillaDetailModal(false)
+        setSelectedPlanilla(null)
+        loadPlanillas()
+      } else {
+        alert(data.error || 'Error al eliminar planilla')
+      }
+    } catch (error) {
+      console.error('Error eliminando planilla:', error)
+      alert('Error al eliminar planilla')
+    }
+  }
+
+  // Función para manejar el ordenamiento de columnas
+  const handleSort = (column: string) => {
+    if (sortColumn === column) {
+      // Si ya está ordenado por esta columna, cambiar dirección
+      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc')
+    } else {
+      // Nueva columna, ordenar ascendente por defecto
+      setSortColumn(column)
+      setSortDirection('asc')
+    }
+  }
+
+  // Función para obtener el valor de una columna para ordenamiento
+  const getColumnValue = (planilla: any, column: string): any => {
+    switch (column) {
+      case 'estado':
+        return planilla.estadoAprobacion || ''
+      case 'nroPlanilla':
+        return planilla.nroPlanilla || ''
+      case 'razonSocial':
+        return planilla.razonSocial || ''
+      case 'ruc':
+        return planilla.ruc || ''
+      case 'periodo':
+        return planilla.periodo || ''
+      case 'fechaEmision':
+        return planilla.fechaEmision ? new Date(planilla.fechaEmision).getTime() : 0
+      case 'nombresApellidos':
+        return planilla.nombresApellidos || ''
+      case 'cargo':
+        return planilla.cargo || ''
+      case 'dni':
+        return planilla.dni || ''
+      case 'centroCosto':
+        return planilla.centroCosto || ''
+      case 'tipoOperacion':
+        return planilla.tipoOperacion || ''
+      case 'nroDestino':
+        return planilla.tipoOperacion === 'RENDICION'
+          ? planilla.nroRendicion || ''
+          : planilla.nroCajaChica || ''
+      case 'totalViaje':
+        return planilla.totalViaje || 0
+      case 'totalDia':
+        return planilla.totalDia || 0
+      case 'totalGeneral':
+        return planilla.totalGeneral || 0
+      case 'creadoPor':
+        return planilla.user?.name || planilla.user?.email || ''
+      case 'fechaCreacion':
+        return planilla.createdAt ? new Date(planilla.createdAt).getTime() : 0
+      default:
+        return ''
+    }
+  }
+
+  // DEPRECATED: Esta función ahora se reemplaza por sortedFilteredPlanillas
+  // Se mantiene para compatibilidad pero debe usarse sortedFilteredPlanillas directamente
+  const getSortedPlanillas = () => {
+    // Retorna las planillas ya filtradas y ordenadas
+    // Esta función se evalúa después que sortedFilteredPlanillas esté definida
+    return sortedFilteredPlanillas || []
+  }
+
+  // Componente para renderizar icono de ordenamiento
+  const SortIcon = ({ column }: { column: string }) => {
+    if (sortColumn !== column) {
+      return (
+        <svg className="w-4 h-4 opacity-40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
+        </svg>
+      )
+    }
+
+    return sortDirection === 'asc' ? (
+      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" />
+      </svg>
+    ) : (
+      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+      </svg>
+    )
   }
 
   useEffect(() => {
@@ -231,27 +533,33 @@ export default function HomePage() {
         router.push('/select-operation')
         return
       }
-      // Establecer tipo de operación
-      setOperationType(savedType as 'RENDICION' | 'CAJA_CHICA' | 'PLANILLA_MOVILIDAD')
+      // Establecer tipo de operacion
+      setOperationType(savedType as 'RENDICION' | 'CAJA_CHICA' | 'PLANILLA_MOVILIDAD' | 'GASTO_REPARABLE')
       // ❌ NO llamar loadInvoices() aquí porque operationType todavía no se actualizó
       // ✅ El useEffect de la línea 115 se encargará de cargar cuando operationType cambie
-      loadUsers() // 🆕 Cargar lista de usuarios
+      // Solo cargar usuarios si tiene permisos de admin/staff
+      const canViewUsers = ['SUPER_ADMIN', 'ORG_ADMIN', 'STAFF', 'VERIFICADOR'].includes(session?.user?.role || '')
+      if (canViewUsers) {
+        loadUsers()
+      }
     }
   }, [status, router])
 
-  // 🆕 Recargar facturas y rendiciones/cajas chicas cuando cambie el filtro de usuario o tipo de operación
+  // 🆕 Recargar facturas y rendiciones/cajas chicas cuando cambie el filtro de usuario o tipo de operacion
   useEffect(() => {
     if (status === 'authenticated' && operationType) {
-      console.log('🔍 operationType cambió a:', operationType)
+      console.log('🔍 operationType cambio a:', operationType)
       if (operationType === 'PLANILLA_MOVILIDAD') {
         console.log('✅ Llamando a loadPlanillas...')
         loadPlanillas() // 🆕 Cargar planillas si estamos en modo planilla
+      } else if (operationType === 'GASTO_REPARABLE') {
+        console.log('✅ Modo Gasto Reparable - Cargando gastos reparables...')
+        loadGastosReparables()
       } else {
         loadInvoices()
-        loadRendiciones() // Recargar rendiciones/cajas chicas al cambiar tipo
       }
     }
-  }, [status, userFilter, operationType, loadPlanillas])
+  }, [status, userFilter, operationType, loadPlanillas, loadGastosReparables])
 
   // Auto-refresh SUPER AGRESIVO: actualización cada 1 segundo
   useEffect(() => {
@@ -419,6 +727,25 @@ export default function HomePage() {
     }
   }, [status, session?.user?.role, isPageVisible, loadUserPlanillas])
 
+  // Inicializar campos de edición cuando se selecciona una factura
+  useEffect(() => {
+    if (selectedInvoice) {
+      setEditingObservacion(selectedInvoice.observacion || '')
+      setEditingConcepto(selectedInvoice.conceptoGasto || selectedInvoice.resumenItems || '')
+      setImageRotation(selectedInvoice.imageRotation || 0)
+      // Campos adicionales del documento
+      setEditingRucEmisor(selectedInvoice.rucEmisor || '')
+      setEditingRazonSocial(selectedInvoice.razonSocialEmisor || selectedInvoice.vendorName || '')
+      setEditingSerieNumero(selectedInvoice.serieNumero || '')
+      setEditingFecha(selectedInvoice.invoiceDate ? new Date(selectedInvoice.invoiceDate).toISOString().split('T')[0] : '')
+      setEditingSubtotal(selectedInvoice.subtotal?.toString() || '')
+      setEditingIgv(selectedInvoice.igvMonto?.toString() || '')
+      setEditingTotal(selectedInvoice.totalAmount?.toString() || '')
+      setEditingTipoDoc(selectedInvoice.documentType || '')
+      setShowEditMode(false) // Cerrar modo edición al cambiar de factura
+    }
+  }, [selectedInvoice])
+
   // Solicitar permiso de notificaciones para todos los usuarios
   useEffect(() => {
     if (status === 'authenticated' && notificationsSupported) {
@@ -479,6 +806,12 @@ export default function HomePage() {
   const loadUsers = async () => {
     try {
       const response = await fetch('/api/users')
+      if (!response.ok) {
+        // Si no tiene permisos, simplemente no cargar usuarios
+        if (response.status === 401 || response.status === 403) {
+          return
+        }
+      }
       const data = await response.json()
       if (data.users) {
         setUsers(data.users)
@@ -488,12 +821,12 @@ export default function HomePage() {
     }
   }
 
-  const loadRendiciones = async () => {
+  const loadRendiciones = useCallback(async () => {
     try {
       setLoadingRendiciones(true)
 
-      // Si es planilla de movilidad, no cargar rendiciones/cajas chicas
-      if (operationType === 'PLANILLA_MOVILIDAD') {
+      // Si es planilla de movilidad o gasto reparable, no cargar rendiciones/cajas chicas
+      if (operationType === 'PLANILLA_MOVILIDAD' || operationType === 'GASTO_REPARABLE') {
         setRendiciones([])
         setLoadingRendiciones(false)
         return
@@ -501,26 +834,107 @@ export default function HomePage() {
 
       // Consultar el endpoint correcto según el tipo de operación
       const endpoint = operationType === 'CAJA_CHICA' ? '/api/cajas-chicas' : '/api/rendiciones'
-      const response = await fetch(endpoint)
+
+      // SIEMPRE cargar TODAS las rendiciones (el filtro abiertas/cerradas se hace en frontend)
+      const params = new URLSearchParams()
+      params.append('soloAbiertas', 'null') // Cargar todas
+
+      // Si está en modo trabajo, filtrar solo las del usuario logueado
+      if (modoTrabajo) {
+        params.append('modoTrabajo', 'true')
+      }
+
+      // Si hay filtro por usuario específico (para admins)
+      if (filtroUsuarioRend) {
+        params.append('filterByUser', filtroUsuarioRend)
+      }
+
+      const url = `${endpoint}?${params.toString()}`
+      console.log('🔄 Cargando TODAS las rendiciones:', url)
+      const response = await fetch(url)
       const data = await response.json()
 
       if (operationType === 'CAJA_CHICA') {
-        // Para cajas chicas, usar directamente (ya tienen NroRend)
         if (data.success && data.cajasChicas) {
           setRendiciones(data.cajasChicas)
-          console.log(`💰 ${data.cajasChicas.length} cajas chicas pendientes cargadas`)
+          console.log(`💰 ${data.cajasChicas.length} cajas chicas cargadas (todas)`)
         }
       } else {
-        // Para rendiciones, usar directamente
         if (data.success && data.rendiciones) {
           setRendiciones(data.rendiciones)
-          console.log(`📋 ${data.rendiciones.length} rendiciones pendientes cargadas`)
+          console.log(`📋 ${data.rendiciones.length} rendiciones cargadas (todas)`)
         }
       }
     } catch (error) {
       console.error('Error loading rendiciones/cajas chicas:', error)
     } finally {
       setLoadingRendiciones(false)
+    }
+  }, [operationType, modoTrabajo, filtroUsuarioRend])
+
+  // Cargar rendiciones/cajas cuando cambien los filtros (excepto estadoCierre que se filtra en frontend)
+  useEffect(() => {
+    if (status === 'authenticated' && (operationType === 'RENDICION' || operationType === 'CAJA_CHICA')) {
+      console.log('🔄 Recargando rendiciones - modoTrabajo:', modoTrabajo)
+      loadRendiciones()
+    }
+  }, [loadRendiciones, status, operationType, modoTrabajo, filtroUsuarioRend])
+
+  // Cargar rendiciones disponibles para asignación de planillas
+  const loadAvailableRendiciones = async () => {
+    try {
+      setLoadingAvailableList(true)
+
+      // Construir query params según estadoCierre
+      const params = new URLSearchParams()
+      if (estadoCierre === 'abiertas') {
+        params.append('soloAbiertas', 'true')
+      } else if (estadoCierre === 'cerradas') {
+        params.append('soloAbiertas', 'false')
+      } else if (estadoCierre === 'todas') {
+        params.append('soloAbiertas', 'null')
+      }
+
+      const url = params.toString() ? `/api/rendiciones?${params.toString()}` : '/api/rendiciones'
+      const response = await fetch(url)
+      const data = await response.json()
+      if (data.success && data.rendiciones) {
+        setAvailableRendiciones(data.rendiciones)
+        console.log(`📋 ${data.rendiciones.length} rendiciones ${estadoCierre} disponibles para asignar`)
+      }
+    } catch (error) {
+      console.error('Error loading available rendiciones:', error)
+    } finally {
+      setLoadingAvailableList(false)
+    }
+  }
+
+  // Cargar cajas chicas disponibles para asignación de planillas
+  const loadAvailableCajasChicas = async () => {
+    try {
+      setLoadingAvailableList(true)
+
+      // Construir query params según estadoCierre
+      const params = new URLSearchParams()
+      if (estadoCierre === 'abiertas') {
+        params.append('soloAbiertas', 'true')
+      } else if (estadoCierre === 'cerradas') {
+        params.append('soloAbiertas', 'false')
+      } else if (estadoCierre === 'todas') {
+        params.append('soloAbiertas', 'null')
+      }
+
+      const url = params.toString() ? `/api/cajas-chicas?${params.toString()}` : '/api/cajas-chicas'
+      const response = await fetch(url)
+      const data = await response.json()
+      if (data.success && data.cajasChicas) {
+        setAvailableCajasChicas(data.cajasChicas)
+        console.log(`💰 ${data.cajasChicas.length} cajas chicas ${estadoCierre} disponibles para asignar`)
+      }
+    } catch (error) {
+      console.error('Error loading available cajas chicas:', error)
+    } finally {
+      setLoadingAvailableList(false)
     }
   }
 
@@ -538,6 +952,11 @@ export default function HomePage() {
       formData.append('file', file)
       if (nroRendicionValue) {
         formData.append('nroRendicion', nroRendicionValue)
+        // Enviar codLocal para cajas chicas
+        const codLocal = getCodLocalFromNroRendicion(nroRendicionValue)
+        if (codLocal) {
+          formData.append('codLocal', codLocal)
+        }
       }
       if (operationType) {
         formData.append('tipoOperacion', operationType)
@@ -622,6 +1041,11 @@ export default function HomePage() {
         formData.append('file', file)
         if (nroRendicion.trim()) {
           formData.append('nroRendicion', nroRendicion.trim())
+          // Enviar codLocal para cajas chicas
+          const codLocal = getCodLocalFromNroRendicion(nroRendicion.trim())
+          if (codLocal) {
+            formData.append('codLocal', codLocal)
+          }
         }
         if (operationType) {
           formData.append('tipoOperacion', operationType)
@@ -747,6 +1171,11 @@ export default function HomePage() {
         formData.append('file', file)
         if (nroRendicion.trim()) {
           formData.append('nroRendicion', nroRendicion.trim())
+          // Enviar codLocal para cajas chicas
+          const codLocal = getCodLocalFromNroRendicion(nroRendicion.trim())
+          if (codLocal) {
+            formData.append('codLocal', codLocal)
+          }
         }
         if (operationType) {
           formData.append('tipoOperacion', operationType)
@@ -788,6 +1217,96 @@ export default function HomePage() {
 
     // Reset input para permitir subir el mismo archivo nuevamente
     event.target.value = ''
+  }
+
+  // Función para guardar cambios en la factura (todos los campos editables)
+  const handleSaveInvoice = async () => {
+    if (!selectedInvoice) return
+
+    setSavingInvoice(true)
+    try {
+      const response = await fetch(`/api/invoices/${selectedInvoice.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          // Campos de gestión
+          observacion: editingObservacion,
+          conceptoGasto: editingConcepto,
+          imageRotation,
+          // Campos del documento
+          rucEmisor: editingRucEmisor || null,
+          razonSocialEmisor: editingRazonSocial || null,
+          serieNumero: editingSerieNumero || null,
+          invoiceDate: editingFecha || null,
+          documentType: editingTipoDoc || null,
+          // Campos de montos
+          subtotal: editingSubtotal ? parseFloat(editingSubtotal) : null,
+          igvMonto: editingIgv ? parseFloat(editingIgv) : null,
+          totalAmount: editingTotal ? parseFloat(editingTotal) : null,
+        }),
+      })
+
+      const result = await response.json()
+
+      if (response.ok) {
+        const syncMsg = result.sqlServerSynced ? ' y sincronizado con SQL Server' : ''
+        alert(`✅ Cambios guardados correctamente${syncMsg}`)
+        await loadInvoices()
+        // Actualizar el invoice seleccionado con los nuevos datos
+        if (result.invoice) {
+          setSelectedInvoice(result.invoice)
+        }
+      } else {
+        alert(`❌ Error: ${result.error || 'No se pudo guardar'}`)
+      }
+    } catch (error: any) {
+      alert(`❌ Error: ${error.message}`)
+    } finally {
+      setSavingInvoice(false)
+    }
+  }
+
+  // Función para asignar factura a rendición o caja chica
+  const handleAssignInvoiceTo = async () => {
+    if (!selectedInvoice || !assignToType || !assignToNumber) {
+      alert('Por favor complete todos los campos')
+      return
+    }
+
+    setSavingInvoice(true)
+    try {
+      const response = await fetch(`/api/invoices/${selectedInvoice.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tipoOperacion: assignToType,
+          nroRendicion: assignToNumber,
+        }),
+      })
+
+      if (response.ok) {
+        alert(`✅ Factura asignada a ${assignToType === 'RENDICION' ? 'Rendición' : 'Caja Chica'} ${assignToNumber}`)
+        setShowAssignToModal(false)
+        setAssignToType('')
+        setAssignToNumber('')
+        await loadInvoices()
+      } else {
+        const error = await response.json()
+        alert(`❌ Error: ${error.error || 'No se pudo asignar'}`)
+      }
+    } catch (error: any) {
+      alert(`❌ Error: ${error.message}`)
+    } finally {
+      setSavingInvoice(false)
+    }
+  }
+
+  // Función para rotar imagen
+  const handleRotateImage = (direction: 'left' | 'right') => {
+    setImageRotation(prev => {
+      const newRotation = direction === 'right' ? (prev + 90) % 360 : (prev - 90 + 360) % 360
+      return newRotation
+    })
   }
 
   const handleDelete = async (id: string) => {
@@ -992,11 +1511,112 @@ export default function HomePage() {
     return null
   }
 
+  // Mapa para verificar si una caja/rendición está abierta o cerrada
+  const rendicionStatusMap = rendiciones.reduce((acc, rend) => {
+    acc[String(rend.NroRend)] = rend.CodEstado
+    return acc
+  }, {} as Record<string, string>)
+
+  // Función para obtener el estado de una rendición/caja chica
+  // Abiertas = CodEstado='00', Cerradas = todo lo demás (incluyendo sin rendición)
+  const getRendicionStatus = (nroRendicion: number | string | undefined) => {
+    if (!nroRendicion) return { isOpen: false, label: '⚪', color: 'bg-gray-100 text-gray-600 border-gray-300' } // Sin rendición = cerrada
+    const codEstado = rendicionStatusMap[String(nroRendicion)]
+    if (codEstado === '00') return { isOpen: true, label: '🟢', color: 'bg-green-100 text-green-800 border-green-300' }
+    // Todo lo demás (01, undefined, etc.) = cerrada
+    return { isOpen: false, label: '🔴', color: 'bg-red-100 text-red-800 border-red-300' }
+  }
+
+  // Filtrar rendiciones según estadoCierre (para el desplegable)
+  const filteredRendiciones = rendiciones.filter(rend => {
+    if (estadoCierre === 'todas') return true
+    if (estadoCierre === 'abiertas') return rend.CodEstado === '00'
+    if (estadoCierre === 'cerradas') return rend.CodEstado !== '00'
+    return true
+  })
+
+
+  // Filtrar planillas de movilidad
+  const filteredPlanillas = planillas
+    .filter(planilla => {
+      // Filtrar por estado de aprobación
+      if (filter === 'completed') return planilla.estadoAprobacion === 'APROBADA'
+      if (filter === 'processing') return planilla.estadoAprobacion === 'PENDIENTE_APROBACION'
+      if (filter === 'failed') return planilla.estadoAprobacion === 'RECHAZADA'
+      return true
+    })
+    .filter(planilla => {
+      // Filtrar por búsqueda
+      if (!searchQuery) return true
+      const search = searchQuery.toLowerCase()
+
+      return (
+        planilla.nroPlanilla?.toLowerCase().includes(search) ||
+        planilla.nombresApellidos?.toLowerCase().includes(search) ||
+        planilla.dni?.includes(search) ||
+        planilla.cargo?.toLowerCase().includes(search) ||
+        planilla.razonSocial?.toLowerCase().includes(search) ||
+        planilla.ruc?.includes(search) ||
+        planilla.centroCosto?.toLowerCase().includes(search) ||
+        planilla.periodo?.toLowerCase().includes(search) ||
+        planilla.nroRendicion?.toString().includes(search) ||
+        planilla.nroCajaChica?.toString().includes(search)
+      )
+    })
+
+  // Filtrar gastos reparables
+  const filteredGastosReparables = gastosReparables
+    .filter(gasto => {
+      // Filtrar por estado de aprobación
+      if (filter === 'completed') return gasto.estadoAprobacion === 'APROBADA'
+      if (filter === 'processing') return gasto.estadoAprobacion === 'PENDIENTE_APROBACION'
+      if (filter === 'failed') return gasto.estadoAprobacion === 'RECHAZADA'
+      return true
+    })
+    .filter(gasto => {
+      // Filtrar por búsqueda
+      if (!searchQuery) return true
+      const search = searchQuery.toLowerCase()
+
+      return (
+        gasto.nroPlanilla?.toLowerCase().includes(search) ||
+        gasto.nombresApellidos?.toLowerCase().includes(search) ||
+        gasto.dni?.includes(search) ||
+        gasto.cargo?.toLowerCase().includes(search) ||
+        gasto.centroCosto?.toLowerCase().includes(search) ||
+        gasto.nroRendicion?.toString().includes(search) ||
+        gasto.nroCajaChica?.toString().includes(search)
+      )
+    })
+
   const filteredInvoices = invoices
     .filter(inv => {
       if (filter === 'completed') return inv.status === 'COMPLETED'
       if (filter === 'processing') return inv.status === 'PROCESSING' || inv.status === 'PENDING'
       if (filter === 'failed') return inv.status === 'FAILED'
+      return true
+    })
+    .filter(inv => {
+      // Filtrar por estado de cierre de la rendición asociada (solo para Rendiciones/Cajas)
+      if (operationType !== 'RENDICION' && operationType !== 'CAJA_CHICA') return true
+      if (estadoCierre === 'todas') return true
+      const status = getRendicionStatus(inv.nroRendicion)
+      // Abiertas: solo CodEstado='00', Cerradas: todo lo demás (incluyendo sin rendición)
+      if (estadoCierre === 'abiertas') return status.isOpen
+      if (estadoCierre === 'cerradas') return !status.isOpen
+      return true
+    })
+    // NOTA: Ya no filtramos por tipoOperacion aquí porque la API ya lo hace
+    .filter(inv => {
+      // Filtrar por caja chica/rendición seleccionada
+      if (nroRendicion) {
+        // Si hay una caja/rendición seleccionada, solo mostrar documentos vinculados
+        // Comparar como strings para evitar problemas de tipo (number vs string)
+        // Si la factura no tiene nroRendicion asignado, no la mostramos cuando hay filtro
+        if (!inv.nroRendicion) return false
+        return String(inv.nroRendicion) === String(nroRendicion)
+      }
+      // Si no hay selección, mostrar todos
       return true
     })
     .filter(inv => {
@@ -1020,8 +1640,43 @@ export default function HomePage() {
       )
     })
 
+  // Aplicar ordenamiento a planillas filtradas
+  const sortedFilteredPlanillas = !sortColumn ? filteredPlanillas : [...filteredPlanillas].sort((a, b) => {
+    const aValue = getColumnValue(a, sortColumn)
+    const bValue = getColumnValue(b, sortColumn)
+
+    let comparison = 0
+    if (typeof aValue === 'string' && typeof bValue === 'string') {
+      comparison = aValue.localeCompare(bValue)
+    } else if (typeof aValue === 'number' && typeof bValue === 'number') {
+      comparison = aValue - bValue
+    }
+
+    return sortDirection === 'asc' ? comparison : -comparison
+  })
+
+  // La API ya filtra por tipoOperacion
   const completedCount = invoices.filter(i => i.status === 'COMPLETED').length
   const processingCount = invoices.filter(i => i.status === 'PROCESSING' || i.status === 'PENDING').length
+
+  // Contador de documentos por usuario (por ID para el dropdown)
+  // La API ya filtra por tipoOperacion, así que contamos todos los invoices retornados
+  const userDocumentCountsById = invoices.reduce((acc, invoice) => {
+    const inv = invoice as any
+    const odometer = inv.userId || 'unknown'
+    acc[odometer] = (acc[odometer] || 0) + 1
+    return acc
+  }, {} as Record<string, number>)
+
+  // Contador de documentos por rendición/caja chica
+  // La API ya filtra por tipoOperacion, así que solo contamos por nroRendicion
+  const rendicionDocumentCounts = invoices.reduce((acc, invoice) => {
+    if (invoice.nroRendicion) {
+      const key = String(invoice.nroRendicion)
+      acc[key] = (acc[key] || 0) + 1
+    }
+    return acc
+  }, {} as Record<string, number>)
 
   // Diseño limpio y profesional - sin animaciones infantiles
   const getThemeColors = () => {
@@ -1048,7 +1703,7 @@ export default function HomePage() {
       {/* Header - Responsive con menú hamburguesa en móvil */}
       <FadeIn duration={1} delay={0}>
       <header className={`${theme.header} backdrop-blur-lg border-b ${theme.headerBorder} sticky top-0 z-40 shadow-sm relative`}>
-        <div className="max-w-7xl mx-auto px-3 md:px-4 py-2 md:py-4">
+        <div className="max-w-[1920px] mx-auto px-3 md:px-4 lg:px-6 py-2 md:py-4">
           <div className="flex items-center justify-between">
             {/* Logo y Hamburguesa (Móvil) / Logo normal (Desktop) */}
             <div className="flex items-center gap-2 md:gap-3">
@@ -1103,10 +1758,12 @@ export default function HomePage() {
                       ? 'bg-indigo-100 text-indigo-700 hover:bg-indigo-200'
                       : operationType === 'CAJA_CHICA'
                       ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200'
+                      : operationType === 'GASTO_REPARABLE'
+                      ? 'bg-rose-100 text-rose-700 hover:bg-rose-200'
                       : 'bg-amber-100 text-amber-700 hover:bg-amber-200'
                   }`}
                 >
-                  {operationType === 'RENDICION' ? '📋 Rendición' : operationType === 'CAJA_CHICA' ? '💰 Caja Chica' : '🚗 Planilla'}
+                  {operationType === 'RENDICION' ? '📋 Rendicion' : operationType === 'CAJA_CHICA' ? '💰 Caja Chica' : operationType === 'GASTO_REPARABLE' ? '📝 Gasto Rep.' : '🚗 Planilla'}
                 </button>
               )}
               {session.user.role === 'APROBADOR' && (
@@ -1228,7 +1885,7 @@ export default function HomePage() {
 
               {/* Opciones del menú */}
               <div className="space-y-2">
-                {/* Cambiar operación */}
+                {/* Cambiar operacion */}
                 {operationType && (
                   <button
                     onClick={() => {
@@ -1239,16 +1896,17 @@ export default function HomePage() {
                   >
                     <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
                       operationType === 'RENDICION' ? 'bg-indigo-100' :
-                      operationType === 'CAJA_CHICA' ? 'bg-emerald-100' : 'bg-amber-100'
+                      operationType === 'CAJA_CHICA' ? 'bg-emerald-100' :
+                      operationType === 'GASTO_REPARABLE' ? 'bg-rose-100' : 'bg-amber-100'
                     }`}>
                       <span className="text-xl">
-                        {operationType === 'RENDICION' ? '📋' : operationType === 'CAJA_CHICA' ? '💰' : '🚗'}
+                        {operationType === 'RENDICION' ? '📋' : operationType === 'CAJA_CHICA' ? '💰' : operationType === 'GASTO_REPARABLE' ? '📝' : '🚗'}
                       </span>
                     </div>
                     <div className="flex-1">
-                      <p className="font-semibold text-gray-900">Cambiar Operación</p>
+                      <p className="font-semibold text-gray-900">Cambiar Operacion</p>
                       <p className="text-xs text-gray-500">
-                        {operationType === 'RENDICION' ? 'Rendición' : operationType === 'CAJA_CHICA' ? 'Caja Chica' : 'Planilla Movilidad'}
+                        {operationType === 'RENDICION' ? 'Rendicion' : operationType === 'CAJA_CHICA' ? 'Caja Chica' : operationType === 'GASTO_REPARABLE' ? 'Gasto Reparable' : 'Planilla Movilidad'}
                       </p>
                     </div>
                   </button>
@@ -1368,9 +2026,9 @@ export default function HomePage() {
       </FadeIn>
 
       {/* Main content */}
-      <main className="max-w-7xl mx-auto px-3 md:px-4 py-3 md:py-6 pb-24 md:pb-6">
+      <main className="max-w-[1920px] mx-auto px-3 md:px-4 lg:px-6 py-3 md:py-6 pb-24 md:pb-6">
         {/* N° Rendición - Compacto para móviles - Ocultar para PLANILLA_MOVILIDAD */}
-        {operationType !== 'PLANILLA_MOVILIDAD' && (
+        {operationType !== 'PLANILLA_MOVILIDAD' && operationType !== 'GASTO_REPARABLE' && (
         <SlideUp delay={0.3}>
         <div className="bg-gradient-to-r from-yellow-50 to-orange-50 border-2 border-yellow-300 rounded-xl md:rounded-2xl p-3 md:p-4 mb-4 md:mb-6 shadow-lg">
           <div className="flex items-center gap-2 md:gap-4">
@@ -1390,21 +2048,29 @@ export default function HomePage() {
                 className="w-full px-3 py-2 md:px-4 md:py-3 border-2 border-yellow-400 rounded-lg md:rounded-xl focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 text-sm md:text-base text-gray-900 font-semibold bg-white"
                 disabled={loadingRendiciones}
               >
-                <option value="">{operationType === 'RENDICION' ? 'Selecciona rendición' : 'Selecciona caja chica'}</option>
-                {rendiciones.map((rend) => (
-                  <option key={rend.NroRend} value={rend.NroRend}>
-                    {operationType === 'RENDICION'
-                      ? `Rendición N° ${rend.NroRend}`
-                      : `Caja Chica N° ${rend.NroRend}${rend.CodLocal ? ` - Local: ${rend.CodLocal}` : ''}`
-                    }
-                  </option>
-                ))}
+                <option value="">📋 Ver todos los documentos ({filteredInvoices.length})</option>
+                {filteredRendiciones.map((rend) => {
+                  const docCount = rendicionDocumentCounts[String(rend.NroRend)] || 0
+                  const estadoLabel = rend.CodEstado === '00' ? '🟢 Abierta' : '🔴 Cerrada'
+                  return (
+                    <option key={rend.NroRend} value={rend.NroRend}>
+                      {operationType === 'RENDICION'
+                        ? `${estadoLabel} - Rendición N° ${rend.NroRend}${rend.CodUserAsg ? ` (${rend.CodUserAsg})` : ''} - ${docCount} docs`
+                        : `${estadoLabel} - ${rend.CodLocal || '-'} - ${rend.NroRend} - ${rend.DesEmpresa || 'Sin empresa'} (${docCount} docs)`
+                      }
+                    </option>
+                  )
+                })}
               </select>
               <p className="text-xs text-gray-600 mt-1 hidden md:block">
-                {rendiciones.length === 0 && !loadingRendiciones ? (
-                  <span className="text-orange-600">⚠️ No tienes {operationType === 'RENDICION' ? 'rendiciones' : 'cajas chicas'} pendientes (Estado 00) en SQL Server</span>
+                {filteredRendiciones.length === 0 && !loadingRendiciones ? (
+                  <span className="text-orange-600">
+                    ⚠️ No hay {operationType === 'RENDICION' ? 'rendiciones' : 'cajas chicas'} {estadoCierre === 'abiertas' ? 'abiertas (00)' : estadoCierre === 'cerradas' ? 'cerradas (01)' : ''} en SQL Server
+                  </span>
+                ) : nroRendicion ? (
+                  <span>🔍 Mostrando documentos de {operationType === 'RENDICION' ? 'Rendición' : 'Caja Chica'} N° {nroRendicion}</span>
                 ) : (
-                  <span>✅ Selecciona {operationType === 'RENDICION' ? 'la rendición' : 'la caja chica'} a la que pertenece esta factura</span>
+                  <span>✅ {filteredRendiciones.length} {estadoCierre === 'abiertas' ? 'abiertas' : estadoCierre === 'cerradas' ? 'cerradas' : 'disponibles'} - Selecciona para filtrar</span>
                 )}
               </p>
             </div>
@@ -1431,14 +2097,18 @@ export default function HomePage() {
         </div>
         </ScaleIn>
 
-        {/* Filters - Ultra compacto */}
-        <SlideUp delay={0.7}>
-        <div className="space-y-2 mb-3">
-          {/* Fila 1: Búsqueda + Usuario */}
-          <div className="flex gap-2">
-            {/* Search */}
-            <div className="flex-1 relative">
-              <svg className="absolute left-2.5 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        {/* Filtros - Diseño compacto en 2 filas con animaciones */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, ease: "easeOut" }}
+          className="bg-white/80 backdrop-blur-sm rounded-xl border border-gray-200 shadow-sm p-3 mb-3"
+        >
+          {/* FILA 1: Búsqueda + Filtros de estado + Selección */}
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Búsqueda */}
+            <div className="relative flex-1 min-w-[140px]">
+              <svg className="absolute left-2.5 top-1/2 transform -translate-y-1/2 w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
               <input
@@ -1446,63 +2116,162 @@ export default function HomePage() {
                 placeholder="Buscar..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-8 pr-2 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm text-gray-900 bg-white"
+                className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm text-slate-800 placeholder-slate-400 transition-all"
               />
             </div>
 
-            {/* User Filter - Solo para admins */}
-            {session?.user?.role !== 'USER' && users.length > 0 && (
+            {/* Filtros de estado - Pills compactos */}
+            <div className="flex gap-1">
+              {[
+                { id: 'all', label: 'Todas', color: 'bg-slate-600' },
+                { id: 'completed', label: 'OK', color: 'bg-emerald-600' },
+                { id: 'processing', label: 'Proc', color: 'bg-amber-500' },
+                { id: 'failed', label: 'Error', color: 'bg-red-500' },
+              ].map((f, idx) => (
+                <motion.button
+                  key={f.id}
+                  initial={{ opacity: 0, scale: 0.8 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ delay: idx * 0.05 }}
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                  onClick={() => setFilter(f.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 ${
+                    filter === f.id
+                      ? `${f.color} text-white shadow-md`
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  {f.label}
+                </motion.button>
+              ))}
+              {/* Botón selección */}
+              <motion.button
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+                onClick={() => {
+                  setSelectionMode(!selectionMode)
+                  setSelectedIds([])
+                }}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                  selectionMode
+                    ? 'bg-rose-500 text-white shadow-md'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                {selectionMode ? '✕' : '☑'}
+              </motion.button>
+            </div>
+
+            {/* Filtro usuario docs - Solo admins */}
+            {!['USER_L1', 'USER_L2'].includes(session?.user?.role || '') && users.length > 0 && (
               <select
                 value={userFilter}
                 onChange={(e) => setUserFilter(e.target.value)}
-                className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm text-gray-900 bg-white font-semibold"
+                className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800 font-medium focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all cursor-pointer"
               >
-                <option value="all">👤 Todos</option>
+                <option value="all">Todos ({invoices.length})</option>
                 {users.map(user => (
                   <option key={user.id} value={user.id}>
-                    👤 {user.name?.split(' ')[0] || user.email.split('@')[0]}
+                    {user.name || user.email.split('@')[0]} ({userDocumentCountsById[user.id] || 0})
                   </option>
                 ))}
               </select>
             )}
           </div>
 
-          {/* Fila 2: Filtros de estado */}
-          <div className="flex gap-1.5 overflow-x-auto pb-1">
-            {[
-              { id: 'all', label: 'Todas', icon: '📋' },
-              { id: 'completed', label: 'OK', icon: '✅' },
-              { id: 'processing', label: 'Proc', icon: '⏳' },
-              { id: 'failed', label: 'Error', icon: '❌' },
-            ].map((f) => (
-              <button
-                key={f.id}
-                onClick={() => setFilter(f.id)}
-                className={`flex-1 px-2 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
-                  filter === f.id
-                    ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-lg'
-                    : 'bg-gray-100 text-gray-700'
-                }`}
+          {/* FILA 2: Solo para Rendiciones/Cajas - Filtros estado + Usuario + Toggle */}
+          <AnimatePresence>
+            {(operationType === 'RENDICION' || operationType === 'CAJA_CHICA') && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.3 }}
+                className="flex flex-wrap items-center gap-2 mt-2 pt-2 border-t border-slate-200"
               >
-                {f.icon} {f.label}
-              </button>
-            ))}
-            <button
-              onClick={() => {
-                setSelectionMode(!selectionMode)
-                setSelectedIds([])
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
-                selectionMode
-                  ? 'bg-gradient-to-r from-red-600 to-pink-600 text-white shadow-lg'
-                  : 'bg-gray-100 text-gray-700'
-              }`}
-            >
-              {selectionMode ? '❌' : '📌'}
-            </button>
-          </div>
-        </div>
-        </SlideUp>
+                {/* Estado Abiertas/Cerradas */}
+                <div className="flex gap-1">
+                  {[
+                    { id: 'abiertas', label: 'Abiertas', color: 'bg-emerald-600' },
+                    { id: 'cerradas', label: 'Cerradas', color: 'bg-slate-500' },
+                    { id: 'todas', label: 'Todas', color: 'bg-blue-600' },
+                  ].map((f) => (
+                    <motion.button
+                      key={f.id}
+                      whileHover={{ scale: 1.05 }}
+                      whileTap={{ scale: 0.95 }}
+                      onClick={() => setEstadoCierre(f.id as 'todas' | 'abiertas' | 'cerradas')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 ${
+                        estadoCierre === f.id
+                          ? `${f.color} text-white shadow-md`
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
+                      {f.id === 'abiertas' ? '🔓' : f.id === 'cerradas' ? '🔒' : '📂'} {f.label}
+                    </motion.button>
+                  ))}
+                </div>
+
+                {/* Solo para roles superiores: Toggle + Filtro usuario */}
+                {['SUPER_ADMIN', 'STAFF', 'VERIFICADOR', 'APROBADOR'].includes(session?.user?.role || '') && (
+                  <>
+                    {/* Separador visual */}
+                    <div className="hidden sm:block w-px h-6 bg-slate-300" />
+
+                    {/* Toggle Solo mías */}
+                    <motion.button
+                      whileHover={{ scale: 1.02 }}
+                      whileTap={{ scale: 0.98 }}
+                      onClick={() => {
+                        setModoTrabajo(!modoTrabajo)
+                        if (!modoTrabajo) setFiltroUsuarioRend('')
+                      }}
+                      className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 ${
+                        modoTrabajo
+                          ? 'bg-amber-500 text-white shadow-md'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
+                      <span>Solo mías</span>
+                      <span className={`w-8 h-4 rounded-full relative transition-colors ${modoTrabajo ? 'bg-amber-300' : 'bg-slate-300'}`}>
+                        <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white shadow transition-transform ${modoTrabajo ? 'translate-x-4' : 'translate-x-0.5'}`} />
+                      </span>
+                    </motion.button>
+
+                    {/* Filtro por usuario - Solo si NO está en modo trabajo */}
+                    {!modoTrabajo && (
+                      <motion.div
+                        initial={{ opacity: 0, x: -10 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        exit={{ opacity: 0, x: -10 }}
+                        className="flex items-center gap-2"
+                      >
+                        <select
+                          value={filtroUsuarioRend}
+                          onChange={(e) => setFiltroUsuarioRend(e.target.value)}
+                          className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 font-medium focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all cursor-pointer min-w-[160px]"
+                        >
+                          <option value="">👤 Todos los usuarios</option>
+                          {/* Usuarios únicos de rendiciones con nombres completos */}
+                          {Array.from(new Set(rendiciones.map(r => r.CodUserAsg))).filter(Boolean).sort().map(username => {
+                            // Buscar nombre completo en la lista de usuarios
+                            const userInfo = users.find(u => u.name?.toUpperCase().includes(username) || u.email.split('@')[0].toUpperCase() === username)
+                            return (
+                              <option key={username} value={username}>
+                                {userInfo?.name || username}
+                              </option>
+                            )
+                          })}
+                        </select>
+                      </motion.div>
+                    )}
+                  </>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </motion.div>
 
         {/* Bulk Actions - Compacto */}
         {selectionMode && selectedIds.length > 0 && (
@@ -1531,7 +2300,9 @@ export default function HomePage() {
                 {filter === 'all' ? `Todas las ${getDocumentTypeName(true)}` : filter === 'completed' ? `${getDocumentTypeName(true)} Completadas` : filter === 'processing' ? `${getDocumentTypeName(true)} en Procesamiento` : `${getDocumentTypeName(true)} con Error`}
               </span>
               <span className="sm:hidden truncate">{getDocumentTypeName(true)}</span>
-              <span className="text-xs md:text-sm text-gray-500 flex-shrink-0">({operationType === 'PLANILLA_MOVILIDAD' ? planillas.length : filteredInvoices.length})</span>
+              <span className="text-xs md:text-sm text-gray-500 flex-shrink-0">
+                ({operationType === 'PLANILLA_MOVILIDAD' ? filteredPlanillas.length : operationType === 'GASTO_REPARABLE' ? filteredGastosReparables.length : filteredInvoices.length})
+              </span>
             </h2>
 
             {/* View Mode Toggle & Export */}
@@ -1579,58 +2350,530 @@ export default function HomePage() {
                   <span className="hidden sm:inline">Tabla</span>
                 </button>
               </div>
+
+              {/* Column Selector - Solo visible en vista de tarjetas y en pantallas grandes */}
+              {viewMode === 'cards' && (
+                <div className="hidden lg:flex gap-1 bg-white rounded-xl border-2 border-gray-200 p-1">
+                  {[4, 5, 6].map((cols) => (
+                    <button
+                      key={cols}
+                      onClick={() => setColumnCount(cols as 4 | 5 | 6)}
+                      className={`px-3 py-2 rounded-lg text-sm font-semibold transition-all ${
+                        columnCount === cols
+                          ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-lg'
+                          : 'text-gray-600 hover:bg-gray-100'
+                      }`}
+                      title={`${cols} columnas`}
+                    >
+                      {cols}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
-          {(operationType === 'PLANILLA_MOVILIDAD' ? planillas.length === 0 : filteredInvoices.length === 0) ? (
+          {(operationType === 'PLANILLA_MOVILIDAD' ? filteredPlanillas.length === 0 : operationType === 'GASTO_REPARABLE' ? filteredGastosReparables.length === 0 : filteredInvoices.length === 0) ? (
             <div className={`${theme.card} backdrop-blur-sm rounded-3xl p-12 text-center border ${theme.cardBorder} shadow-sm`}>
               <div className="w-20 h-20 bg-gradient-to-br from-indigo-100 to-purple-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
                 <svg className="w-10 h-10 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                 </svg>
               </div>
-              <p className={`${theme.textSecondary} font-semibold mb-2`}>No hay {getDocumentTypeName(true, false)} que mostrar</p>
+              <p className={`${theme.textSecondary} font-semibold mb-2`}>
+                {nroRendicion
+                  ? `No hay documentos en ${operationType === 'RENDICION' ? 'Rendición' : 'Caja Chica'} N° ${nroRendicion}`
+                  : `No hay ${getDocumentTypeName(true, false)} que mostrar`
+                }
+              </p>
               <p className={`text-sm ${theme.textMuted}`}>
-                {searchQuery ? 'Intenta con otra búsqueda' : `Crea tu primera ${getDocumentTypeName(false, false)} para empezar`}
+                {nroRendicion
+                  ? 'Esta caja/rendición no tiene documentos asignados aún'
+                  : searchQuery
+                    ? 'Intenta con otra búsqueda'
+                    : `Crea tu primera ${getDocumentTypeName(false, false)} para empezar`
+                }
               </p>
             </div>
           ) : viewMode === 'table' ? (
-            /* TABLE VIEW */
-            <div className={`${theme.card} backdrop-blur-sm rounded-2xl overflow-hidden border ${theme.cardBorder} shadow-sm`}>
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead className="bg-gradient-to-r from-indigo-600 to-purple-600 text-white">
-                    <tr>
-                      {selectionMode && (
-                        <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">
-                          <input
-                            type="checkbox"
-                            checked={selectedIds.length === filteredInvoices.length && filteredInvoices.length > 0}
-                            onChange={(e) => {
-                              if (e.target.checked) {
-                                setSelectedIds(filteredInvoices.map(inv => inv.id))
-                              } else {
-                                setSelectedIds([])
+            operationType === 'GASTO_REPARABLE' ? (
+              /* TABLE VIEW - GASTOS REPARABLES */
+              <div className={`${theme.card} backdrop-blur-sm rounded-2xl overflow-hidden border ${theme.cardBorder} shadow-sm`}>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead className="bg-gradient-to-r from-rose-600 to-orange-600 text-white">
+                      <tr>
+                        <th className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider">Estado</th>
+                        <th className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider">N° Planilla</th>
+                        <th className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider">Nombres y Apellidos</th>
+                        <th className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider">Cargo</th>
+                        <th className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider">DNI</th>
+                        <th className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider">Centro Costo</th>
+                        <th className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider">Tipo Operación</th>
+                        <th className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider">N° Destino</th>
+                        <th className="px-3 py-3 text-center text-xs font-semibold uppercase tracking-wider">Items</th>
+                        <th className="px-3 py-3 text-right text-xs font-semibold uppercase tracking-wider">Total</th>
+                        <th className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider">Creado por</th>
+                        <th className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider">Fecha</th>
+                        <th className="px-3 py-3 text-center text-xs font-semibold uppercase tracking-wider">Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-200">
+                      {filteredGastosReparables.map((gasto, idx) => (
+                        <tr
+                          key={gasto.id}
+                          className="hover:bg-rose-50 transition-colors cursor-pointer"
+                          onClick={async () => {
+                            try {
+                              const response = await fetch(`/api/gastos-reparables/${gasto.id}`)
+                              const data = await response.json()
+                              if (data.success) {
+                                setSelectedPlanilla(data.planilla)
+                                setSelectedPlanillaType('GASTO_REPARABLE')
+                                setShowPlanillaDetailModal(true)
                               }
-                            }}
-                            className="w-4 h-4 text-indigo-600 border-white rounded focus:ring-white"
-                          />
+                            } catch (error) {
+                              console.error('Error cargando gasto:', error)
+                            }
+                          }}
+                        >
+                          <td className="px-3 py-3">
+                            <span className={`px-2 py-1 rounded-full text-xs font-semibold whitespace-nowrap ${
+                              gasto.estadoAprobacion === 'APROBADA'
+                                ? 'bg-green-100 text-green-800'
+                                : gasto.estadoAprobacion === 'RECHAZADA'
+                                ? 'bg-red-100 text-red-800'
+                                : 'bg-yellow-100 text-yellow-800'
+                            }`}>
+                              {gasto.estadoAprobacion === 'PENDIENTE_APROBACION' ? 'PENDIENTE' : gasto.estadoAprobacion || 'PENDIENTE'}
+                            </span>
+                          </td>
+                          <td className="px-3 py-3 text-xs text-gray-900 whitespace-nowrap font-semibold">{gasto.nroPlanilla || '-'}</td>
+                          <td className="px-3 py-3 text-xs text-gray-900 whitespace-nowrap">{gasto.nombresApellidos || '-'}</td>
+                          <td className="px-3 py-3 text-xs text-gray-900 whitespace-nowrap">{gasto.cargo || '-'}</td>
+                          <td className="px-3 py-3 text-xs text-gray-900 whitespace-nowrap font-mono">{gasto.dni || '-'}</td>
+                          <td className="px-3 py-3 text-xs text-gray-900 whitespace-nowrap">{gasto.centroCosto || '-'}</td>
+                          <td className="px-3 py-3 text-xs whitespace-nowrap">
+                            {gasto.tipoOperacion ? (
+                              <span className={`px-2 py-1 rounded-full text-xs font-semibold ${
+                                gasto.tipoOperacion === 'RENDICION' ? 'bg-indigo-100 text-indigo-800' : 'bg-emerald-100 text-emerald-800'
+                              }`}>
+                                {gasto.tipoOperacion === 'RENDICION' ? 'Rendición' : 'Caja Chica'}
+                              </span>
+                            ) : (
+                              <span className="text-gray-400">-</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-3 text-xs text-gray-900 whitespace-nowrap font-mono">
+                            {gasto.tipoOperacion === 'RENDICION' ? gasto.nroRendicion : gasto.nroCajaChica || '-'}
+                          </td>
+                          <td className="px-3 py-3 text-xs text-gray-900 text-center">{gasto.items?.length || 0}</td>
+                          <td className="px-3 py-3 text-xs text-gray-900 whitespace-nowrap text-right font-bold">
+                            S/ {gasto.totalGeneral?.toFixed(2) || '0.00'}
+                          </td>
+                          <td className="px-3 py-3 text-xs text-gray-600 whitespace-nowrap">
+                            {gasto.user?.name || gasto.user?.email || '-'}
+                          </td>
+                          <td className="px-3 py-3 text-xs text-gray-600 whitespace-nowrap">
+                            {gasto.fechaEmision ? new Date(gasto.fechaEmision).toLocaleDateString('es-PE') : 'Sin fecha'}
+                          </td>
+                          <td className="px-3 py-3 text-center">
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                // Ver detalle
+                              }}
+                              className="text-indigo-600 hover:text-indigo-800"
+                              title="Ver detalle"
+                            >
+                              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                              </svg>
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : operationType === 'PLANILLA_MOVILIDAD' ? (
+              /* TABLE VIEW - PLANILLAS DE MOVILIDAD */
+              <div className={`${theme.card} backdrop-blur-sm rounded-2xl overflow-hidden border ${theme.cardBorder} shadow-sm`}>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead className="bg-gradient-to-r from-blue-600 to-purple-600 text-white">
+                      <tr>
+                        <th
+                          className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors"
+                          onClick={() => handleSort('estado')}
+                        >
+                          <div className="flex items-center gap-1">
+                            <span>Estado</span>
+                            <SortIcon column="estado" />
+                          </div>
                         </th>
-                      )}
-                      <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Estado</th>
-                      <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Fecha</th>
-                      <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Emisor</th>
-                      <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">RUC Emisor</th>
-                      <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Serie-Número</th>
-                      <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Tipo Doc</th>
-                      <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Descripción / Ítems</th>
-                      <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider">Subtotal</th>
-                      <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider">IGV</th>
-                      <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider">Total</th>
-                      <th className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wider">SUNAT</th>
-                      <th className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wider">Acciones</th>
-                    </tr>
-                  </thead>
+                        <th
+                          className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors"
+                          onClick={() => handleSort('nroPlanilla')}
+                        >
+                          <div className="flex items-center gap-1">
+                            <span>N° Planilla</span>
+                            <SortIcon column="nroPlanilla" />
+                          </div>
+                        </th>
+                        <th
+                          className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors"
+                          onClick={() => handleSort('razonSocial')}
+                        >
+                          <div className="flex items-center gap-1">
+                            <span>Razón Social</span>
+                            <SortIcon column="razonSocial" />
+                          </div>
+                        </th>
+                        <th
+                          className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors"
+                          onClick={() => handleSort('ruc')}
+                        >
+                          <div className="flex items-center gap-1">
+                            <span>RUC</span>
+                            <SortIcon column="ruc" />
+                          </div>
+                        </th>
+                        <th
+                          className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors"
+                          onClick={() => handleSort('periodo')}
+                        >
+                          <div className="flex items-center gap-1">
+                            <span>Periodo</span>
+                            <SortIcon column="periodo" />
+                          </div>
+                        </th>
+                        <th
+                          className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors"
+                          onClick={() => handleSort('fechaEmision')}
+                        >
+                          <div className="flex items-center gap-1">
+                            <span>Fecha Emisión</span>
+                            <SortIcon column="fechaEmision" />
+                          </div>
+                        </th>
+                        <th
+                          className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors"
+                          onClick={() => handleSort('nombresApellidos')}
+                        >
+                          <div className="flex items-center gap-1">
+                            <span>Nombres y Apellidos</span>
+                            <SortIcon column="nombresApellidos" />
+                          </div>
+                        </th>
+                        <th
+                          className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors"
+                          onClick={() => handleSort('cargo')}
+                        >
+                          <div className="flex items-center gap-1">
+                            <span>Cargo</span>
+                            <SortIcon column="cargo" />
+                          </div>
+                        </th>
+                        <th
+                          className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors"
+                          onClick={() => handleSort('dni')}
+                        >
+                          <div className="flex items-center gap-1">
+                            <span>DNI</span>
+                            <SortIcon column="dni" />
+                          </div>
+                        </th>
+                        <th
+                          className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors"
+                          onClick={() => handleSort('centroCosto')}
+                        >
+                          <div className="flex items-center gap-1">
+                            <span>Centro Costo</span>
+                            <SortIcon column="centroCosto" />
+                          </div>
+                        </th>
+                        <th
+                          className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors"
+                          onClick={() => handleSort('tipoOperacion')}
+                        >
+                          <div className="flex items-center gap-1">
+                            <span>Tipo Operación</span>
+                            <SortIcon column="tipoOperacion" />
+                          </div>
+                        </th>
+                        <th
+                          className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors"
+                          onClick={() => handleSort('nroDestino')}
+                        >
+                          <div className="flex items-center gap-1">
+                            <span>N° Destino</span>
+                            <SortIcon column="nroDestino" />
+                          </div>
+                        </th>
+                        <th
+                          className="px-3 py-3 text-right text-xs font-semibold uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors"
+                          onClick={() => handleSort('totalViaje')}
+                        >
+                          <div className="flex items-center justify-end gap-1">
+                            <span>Total Viaje</span>
+                            <SortIcon column="totalViaje" />
+                          </div>
+                        </th>
+                        <th
+                          className="px-3 py-3 text-right text-xs font-semibold uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors"
+                          onClick={() => handleSort('totalDia')}
+                        >
+                          <div className="flex items-center justify-end gap-1">
+                            <span>Total Día</span>
+                            <SortIcon column="totalDia" />
+                          </div>
+                        </th>
+                        <th
+                          className="px-3 py-3 text-right text-xs font-semibold uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors"
+                          onClick={() => handleSort('totalGeneral')}
+                        >
+                          <div className="flex items-center justify-end gap-1">
+                            <span>Total General</span>
+                            <SortIcon column="totalGeneral" />
+                          </div>
+                        </th>
+                        <th
+                          className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors"
+                          onClick={() => handleSort('creadoPor')}
+                        >
+                          <div className="flex items-center gap-1">
+                            <span>Creado por</span>
+                            <SortIcon column="creadoPor" />
+                          </div>
+                        </th>
+                        <th
+                          className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors"
+                          onClick={() => handleSort('fechaCreacion')}
+                        >
+                          <div className="flex items-center gap-1">
+                            <span>Fecha Creación</span>
+                            <SortIcon column="fechaCreacion" />
+                          </div>
+                        </th>
+                        <th className="px-3 py-3 text-center text-xs font-semibold uppercase tracking-wider">Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-200">
+                      {sortedFilteredPlanillas.map((planilla, idx) => (
+                        <tr
+                          key={planilla.id}
+                          className="hover:bg-blue-50 transition-colors"
+                          style={{ animationDelay: `${idx * 0.02}s` }}
+                        >
+                          <td className="px-3 py-3">
+                            <span className={`px-2 py-1 rounded-full text-xs font-semibold whitespace-nowrap ${
+                              planilla.estadoAprobacion === 'PENDIENTE_APROBACION'
+                                ? 'bg-yellow-100 text-yellow-800'
+                                : planilla.estadoAprobacion === 'APROBADA'
+                                ? 'bg-green-100 text-green-800'
+                                : 'bg-red-100 text-red-800'
+                            }`}>
+                              {planilla.estadoAprobacion === 'PENDIENTE_APROBACION' ? 'PENDIENTE' : planilla.estadoAprobacion}
+                            </span>
+                          </td>
+                          <td className="px-3 py-3 text-xs text-gray-900 whitespace-nowrap">{planilla.nroPlanilla || '-'}</td>
+                          <td className="px-3 py-3 text-xs text-gray-900 whitespace-nowrap">{planilla.razonSocial || '-'}</td>
+                          <td className="px-3 py-3 text-xs text-gray-900 whitespace-nowrap font-mono">{planilla.ruc || '-'}</td>
+                          <td className="px-3 py-3 text-xs text-gray-900 whitespace-nowrap">{planilla.periodo || '-'}</td>
+                          <td className="px-3 py-3 text-xs text-gray-900 whitespace-nowrap">
+                            {planilla.fechaEmision ? new Date(planilla.fechaEmision).toLocaleDateString('es-PE') : 'N/A'}
+                          </td>
+                          <td className="px-3 py-3 text-xs text-gray-900 font-medium whitespace-nowrap">{planilla.nombresApellidos}</td>
+                          <td className="px-3 py-3 text-xs text-gray-900 whitespace-nowrap">{planilla.cargo}</td>
+                          <td className="px-3 py-3 text-xs text-gray-900 whitespace-nowrap font-mono">{planilla.dni}</td>
+                          <td className="px-3 py-3 text-xs text-gray-900 whitespace-nowrap">{planilla.centroCosto || '-'}</td>
+                          <td className="px-3 py-3 text-xs whitespace-nowrap">
+                            {planilla.tipoOperacion ? (
+                              <span className={`px-2 py-1 rounded-full text-xs font-semibold ${
+                                planilla.tipoOperacion === 'RENDICION'
+                                  ? 'bg-blue-100 text-blue-800'
+                                  : planilla.tipoOperacion === 'CAJA_CHICA'
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-gray-100 text-gray-800'
+                              }`}>
+                                {planilla.tipoOperacion === 'RENDICION' ? '📋 Rendición' : planilla.tipoOperacion === 'CAJA_CHICA' ? '💰 Caja Chica' : planilla.tipoOperacion}
+                              </span>
+                            ) : (
+                              <span className="text-gray-400">-</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-3 text-xs whitespace-nowrap">
+                            {(planilla.tipoOperacion === 'RENDICION' && planilla.nroRendicion) || (planilla.tipoOperacion === 'CAJA_CHICA' && planilla.nroCajaChica) ? (
+                              <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-bold ${
+                                planilla.tipoOperacion === 'CAJA_CHICA'
+                                  ? 'bg-amber-600 text-white'
+                                  : 'bg-blue-600 text-white'
+                              }`}>
+                                {planilla.tipoOperacion === 'CAJA_CHICA' ? '💰' : '📋'} {planilla.tipoOperacion === 'RENDICION' ? planilla.nroRendicion : planilla.nroCajaChica}
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-orange-100 text-orange-800">
+                                ⚠️ Sin asignar
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-3 text-right text-xs text-gray-900 font-medium whitespace-nowrap">
+                            S/ {planilla.totalViaje?.toFixed(2) || '0.00'}
+                          </td>
+                          <td className="px-3 py-3 text-right text-xs text-gray-900 font-medium whitespace-nowrap">
+                            S/ {planilla.totalDia?.toFixed(2) || '0.00'}
+                          </td>
+                          <td className="px-3 py-3 text-right text-xs text-gray-900 font-bold text-blue-600 whitespace-nowrap">
+                            S/ {planilla.totalGeneral?.toFixed(2) || '0.00'}
+                          </td>
+                          <td className="px-3 py-3 text-xs text-gray-900 whitespace-nowrap">{planilla.user?.name || planilla.user?.email || '-'}</td>
+                          <td className="px-3 py-3 text-xs text-gray-900 whitespace-nowrap">
+                            {new Date(planilla.createdAt).toLocaleDateString('es-PE')}
+                          </td>
+                          <td className="px-3 py-3 text-center">
+                            <div className="flex gap-1 justify-center">
+                              <button
+                                onClick={async () => {
+                                  try {
+                                    const response = await fetch(`/api/planillas-movilidad/${planilla.id}`)
+                                    const data = await response.json()
+                                    if (data.success) {
+                                      setSelectedPlanilla(data.planilla)
+                                      setSelectedPlanillaType('MOVILIDAD')
+                                      setShowPlanillaDetailModal(true)
+                                    }
+                                  } catch (error) {
+                                    console.error('Error cargando planilla:', error)
+                                  }
+                                }}
+                                className="px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-medium transition-colors"
+                                title="Ver detalle"
+                              >
+                                👁️
+                              </button>
+                              {planilla.estadoAprobacion === 'PENDIENTE_APROBACION' && (session?.user?.role === 'APROBADOR' || session?.user?.role === 'SUPER_ADMIN') && (
+                                <>
+                                  <button
+                                    onClick={async () => {
+                                      if (confirm('¿Está seguro de aprobar esta planilla?')) {
+                                        try {
+                                          const response = await fetch(`/api/planillas-movilidad/${planilla.id}/aprobar`, {
+                                            method: 'POST',
+                                            headers: { 'Content-Type': 'application/json' },
+                                            body: JSON.stringify({ accion: 'APROBAR', comentarios: null })
+                                          })
+                                          const data = await response.json()
+                                          if (data.success) {
+                                            alert('Planilla aprobada correctamente')
+                                            loadPlanillas()
+                                          } else {
+                                            alert('Error: ' + data.error)
+                                          }
+                                        } catch (error) {
+                                          console.error('Error aprobando planilla:', error)
+                                          alert('Error al aprobar planilla')
+                                        }
+                                      }
+                                    }}
+                                    className="px-2 py-1 bg-green-600 hover:bg-green-700 text-white rounded text-xs font-medium transition-colors"
+                                    title="Aprobar"
+                                  >
+                                    ✓
+                                  </button>
+                                  <button
+                                    onClick={async () => {
+                                      const comentario = prompt('Ingrese comentarios (requerido para rechazar):')
+                                      if (comentario && comentario.trim()) {
+                                        if (confirm('¿Está seguro de rechazar esta planilla?')) {
+                                          try {
+                                            const response = await fetch(`/api/planillas-movilidad/${planilla.id}/aprobar`, {
+                                              method: 'POST',
+                                              headers: { 'Content-Type': 'application/json' },
+                                              body: JSON.stringify({ accion: 'RECHAZAR', comentarios: comentario })
+                                            })
+                                            const data = await response.json()
+                                            if (data.success) {
+                                              alert('Planilla rechazada correctamente')
+                                              loadPlanillas()
+                                            } else {
+                                              alert('Error: ' + data.error)
+                                            }
+                                          } catch (error) {
+                                            console.error('Error rechazando planilla:', error)
+                                            alert('Error al rechazar planilla')
+                                          }
+                                        }
+                                      } else if (comentario !== null) {
+                                        alert('Debe ingresar comentarios para rechazar')
+                                      }
+                                    }}
+                                    className="px-2 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-xs font-medium transition-colors"
+                                    title="Rechazar"
+                                  >
+                                    ✗
+                                  </button>
+                                </>
+                              )}
+                              {planilla.estadoAprobacion === 'APROBADA' && (
+                                <button
+                                  onClick={() => window.open(`/planillas-movilidad/${planilla.id}/print`, '_blank')}
+                                  className="px-2 py-1 bg-purple-600 hover:bg-purple-700 text-white rounded text-xs font-medium transition-colors"
+                                  title="Imprimir"
+                                >
+                                  🖨️
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : (
+              /* TABLE VIEW - FACTURAS/RENDICIONES/CAJAS CHICAS */
+              <div className={`${theme.card} backdrop-blur-sm rounded-2xl overflow-hidden border ${theme.cardBorder} shadow-sm`}>
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead className="bg-gradient-to-r from-indigo-600 to-purple-600 text-white">
+                      <tr>
+                        {selectionMode && (
+                          <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">
+                            <input
+                              type="checkbox"
+                              checked={selectedIds.length === filteredInvoices.length && filteredInvoices.length > 0}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setSelectedIds(filteredInvoices.map(inv => inv.id))
+                                } else {
+                                  setSelectedIds([])
+                                }
+                              }}
+                              className="w-4 h-4 text-indigo-600 border-white rounded focus:ring-white"
+                            />
+                          </th>
+                        )}
+                        <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Estado</th>
+                        <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Fecha</th>
+                        <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Emisor</th>
+                        <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">RUC Emisor</th>
+                        <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Serie-Número</th>
+                        <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Tipo Doc</th>
+                        <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">N° Caja/Rend</th>
+                        <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Descripción / Ítems</th>
+                        <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider">Subtotal</th>
+                        <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider">IGV</th>
+                        <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider">Total</th>
+                        <th className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wider">SUNAT</th>
+                        <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Creado por</th>
+                        <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Comentarios</th>
+                        <th className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wider">Acciones</th>
+                      </tr>
+                    </thead>
                   <tbody className="divide-y divide-gray-200">
                     {filteredInvoices.map((invoice, idx) => (
                       <tr
@@ -1705,6 +2948,16 @@ export default function HomePage() {
                         </td>
                         <td className="px-4 py-3 text-xs text-gray-600">
                           {invoice.documentType || '-'}
+                        </td>
+                        <td className="px-4 py-3 text-sm font-semibold">
+                          {invoice.nroRendicion ? (
+                            <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs border ${getRendicionStatus(invoice.nroRendicion).color || 'bg-blue-100 text-blue-800'}`}>
+                              {getRendicionStatus(invoice.nroRendicion).label} {invoice.tipoOperacion === 'CAJA_CHICA' ? '💰' : '📋'} {invoice.nroRendicion}
+                              {!getRendicionStatus(invoice.nroRendicion).isOpen && <span className="ml-1 text-[10px]">(Cerrada)</span>}
+                            </span>
+                          ) : (
+                            <span className="text-gray-400">-</span>
+                          )}
                         </td>
                         <td className="px-4 py-3 text-sm text-gray-700 max-w-xs">
                           {(() => {
@@ -1854,6 +3107,25 @@ export default function HomePage() {
                             </span>
                           )}
                         </td>
+                        <td className="px-4 py-3 text-sm text-gray-700 whitespace-nowrap">
+                          {invoice.user?.name || invoice.user?.email || '-'}
+                        </td>
+                        <td className="px-4 py-3 text-sm text-gray-700 max-w-xs">
+                          {invoice.observacion || invoice.glosaEditada ? (
+                            <div className="group relative">
+                              <span className="truncate block max-w-[150px]" title={invoice.observacion || invoice.glosaEditada || ''}>
+                                {invoice.observacion || invoice.glosaEditada}
+                              </span>
+                              {/* Tooltip con comentario completo al hacer hover */}
+                              <div className="absolute left-0 top-full mt-2 hidden group-hover:block z-50 bg-gray-900 text-white p-3 rounded-lg shadow-2xl min-w-[200px] max-w-[350px]">
+                                <div className="font-bold text-xs mb-2 text-indigo-300 uppercase">Comentarios</div>
+                                <p className="text-sm whitespace-pre-wrap">{invoice.observacion || invoice.glosaEditada}</p>
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-gray-400 italic">Sin comentarios</span>
+                          )}
+                        </td>
                         <td className="px-4 py-3">
                           <div className="flex items-center justify-center gap-2">
                             <button
@@ -1864,6 +3136,15 @@ export default function HomePage() {
                               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                              </svg>
+                            </button>
+                            <button
+                              onClick={() => setSelectedInvoice(invoice)}
+                              className="p-2 text-green-600 hover:bg-green-100 rounded-lg transition-colors"
+                              title="Editar"
+                            >
+                              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                               </svg>
                             </button>
                             <button
@@ -1883,10 +3164,173 @@ export default function HomePage() {
                 </table>
               </div>
             </div>
+            )
+          ) : operationType === 'GASTO_REPARABLE' ? (
+            /* CARDS VIEW - GASTOS REPARABLES */
+            <div>
+              {/* Barra de acciones en bloque */}
+              <div className={`mb-4 p-3 rounded-xl ${theme.card} border ${theme.cardBorder} flex flex-wrap items-center gap-3`}>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={selectedGastosIds.size === gastosReparables.length && gastosReparables.length > 0}
+                    onChange={toggleSelectAllGastos}
+                    className="w-5 h-5 rounded border-gray-300 text-rose-600 focus:ring-rose-500"
+                  />
+                  <span className={`text-sm ${theme.text}`}>
+                    {selectedGastosIds.size === gastosReparables.length && gastosReparables.length > 0 ? 'Deseleccionar todo' : 'Seleccionar todo'}
+                  </span>
+                </label>
+
+                {selectedGastosIds.size > 0 && (
+                  <>
+                    <span className={`text-sm font-semibold ${theme.text}`}>
+                      {selectedGastosIds.size} seleccionado(s)
+                    </span>
+                    <button
+                      onClick={handleBulkDeleteGastos}
+                      disabled={bulkProcessingGastos}
+                      className="px-4 py-2 bg-red-500 hover:bg-red-600 text-white rounded-lg text-sm font-medium disabled:opacity-50 flex items-center gap-2"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                      </svg>
+                      Eliminar
+                    </button>
+                    <button
+                      onClick={() => setShowBulkAssignGastosModal(true)}
+                      disabled={bulkProcessingGastos}
+                      className="px-4 py-2 bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg text-sm font-medium disabled:opacity-50 flex items-center gap-2"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                      </svg>
+                      Asignar
+                    </button>
+                  </>
+                )}
+              </div>
+
+              {/* Grid de cards */}
+              <div className={`grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 ${
+                columnCount === 4 ? 'lg:grid-cols-4' :
+                columnCount === 5 ? 'lg:grid-cols-4 xl:grid-cols-5' :
+                'lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6'
+              }`}>
+                {filteredGastosReparables.map((gasto, idx) => (
+                  <SlideUp key={gasto.id} delay={0.9 + idx * 0.08}>
+                  <AnimatedCard
+                    className={`${theme.card} backdrop-blur-sm rounded-2xl overflow-hidden border ${selectedGastosIds.has(gasto.id) ? 'border-rose-500 ring-2 ring-rose-500' : theme.cardBorder} shadow-sm relative`}
+                    onClick={async () => {
+                      try {
+                        const response = await fetch(`/api/gastos-reparables/${gasto.id}`)
+                        const data = await response.json()
+                        if (data.success) {
+                          setSelectedPlanilla(data.planilla)
+                          setSelectedPlanillaType('GASTO_REPARABLE')
+                          setShowPlanillaDetailModal(true)
+                        }
+                      } catch (error) {
+                        console.error('Error cargando gasto reparable:', error)
+                      }
+                    }}
+                  >
+                    <div>
+                      {/* Imagen o icono de gasto reparable */}
+                      <div className="relative h-48 bg-gradient-to-br from-rose-100 to-orange-200 flex items-center justify-center">
+                        {gasto.imageUrl ? (
+                          <img
+                            src={gasto.imageUrl}
+                            alt="Gasto Reparable"
+                            className="w-full h-full object-cover"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <div className="flex flex-col items-center justify-center text-rose-400">
+                            <svg className="w-20 h-20 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                            </svg>
+                            <p className="text-sm font-semibold">Gasto Reparable</p>
+                          </div>
+                        )}
+
+                        {/* Checkbox de selección */}
+                        <div className="absolute top-3 left-3 z-10">
+                          <input
+                            type="checkbox"
+                            checked={selectedGastosIds.has(gasto.id)}
+                            onChange={(e) => {
+                              e.stopPropagation()
+                              toggleSelectGasto(gasto.id)
+                            }}
+                            onClick={(e) => e.stopPropagation()}
+                            className="w-6 h-6 rounded border-2 border-white bg-white/80 text-rose-600 focus:ring-rose-500 cursor-pointer shadow-lg"
+                          />
+                        </div>
+
+                        {/* Badge de estado */}
+                        <div className="absolute top-3 right-3 flex flex-col gap-2 items-end">
+                          <span
+                            className={`text-xs font-bold px-3 py-2 rounded-full backdrop-blur-sm shadow-lg flex items-center gap-1.5 ${
+                              gasto.estadoAprobacion === 'APROBADA'
+                                ? 'bg-green-500/90 text-white'
+                                : gasto.estadoAprobacion === 'RECHAZADA'
+                                ? 'bg-red-500/90 text-white'
+                                : 'bg-yellow-500/90 text-white animate-pulse'
+                            }`}
+                          >
+                            {gasto.estadoAprobacion === 'APROBADA' ? 'Aprobado' : gasto.estadoAprobacion === 'RECHAZADA' ? 'Rechazado' : 'Pendiente'}
+                          </span>
+                          {gasto.tipoOperacion && (
+                            <span className={`text-xs font-bold px-3 py-1.5 rounded-full backdrop-blur-sm shadow-lg ${
+                              gasto.tipoOperacion === 'RENDICION' ? 'bg-indigo-500/90 text-white' : 'bg-emerald-500/90 text-white'
+                            }`}>
+                              {gasto.tipoOperacion === 'RENDICION' ? `Rend. ${gasto.nroRendicion || ''}` : `CC ${gasto.nroCajaChica || ''}`}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Info del gasto */}
+                      <div className="p-4">
+                        <h3 className={`font-bold ${theme.text} text-base mb-1 truncate`}>
+                          {gasto.nombresApellidos || 'Sin nombre'}
+                        </h3>
+                        <p className={`text-xs ${theme.textMuted} mb-1`}>
+                          N° Planilla: <span className="font-semibold">{gasto.nroPlanilla || '-'}</span>
+                        </p>
+                        <p className={`text-xs ${theme.textMuted} mb-2`}>
+                          {gasto.cargo || '-'} • DNI: {gasto.dni || '-'}
+                        </p>
+                        <p className={`text-xs ${theme.textMuted} mb-2`}>
+                          Items: {gasto.items?.length || 0}
+                        </p>
+                        <div className="flex items-center justify-between">
+                          <span className={`text-lg font-bold ${theme.text}`}>
+                            S/ {gasto.totalGeneral?.toFixed(2) || '0.00'}
+                          </span>
+                          <span className={`text-xs ${theme.textMuted}`}>
+                            {gasto.fechaEmision ? new Date(gasto.fechaEmision).toLocaleDateString('es-PE') : 'Sin fecha'}
+                          </span>
+                        </div>
+                        <p className={`text-xs ${theme.textMuted} mt-2`}>
+                          Por: {gasto.user?.name || gasto.user?.email || '-'}
+                        </p>
+                      </div>
+                    </div>
+                  </AnimatedCard>
+                  </SlideUp>
+                ))}
+              </div>
+            </div>
           ) : operationType === 'PLANILLA_MOVILIDAD' ? (
             /* CARDS VIEW - PLANILLAS DE MOVILIDAD */
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {planillas.map((planilla, idx) => (
+            <div className={`grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 ${
+              columnCount === 4 ? 'lg:grid-cols-4' :
+              columnCount === 5 ? 'lg:grid-cols-4 xl:grid-cols-5' :
+              'lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6'
+            }`}>
+              {filteredPlanillas.map((planilla, idx) => (
                 <SlideUp key={planilla.id} delay={0.9 + idx * 0.08}>
                 <AnimatedCard
                   className={`${theme.card} backdrop-blur-sm rounded-2xl overflow-hidden border ${theme.cardBorder} shadow-sm relative`}
@@ -1897,6 +3341,7 @@ export default function HomePage() {
                       const data = await response.json()
                       if (data.success) {
                         setSelectedPlanilla(data.planilla)
+                        setSelectedPlanillaType('MOVILIDAD')
                         setShowPlanillaDetailModal(true)
                       }
                     } catch (error) {
@@ -1958,16 +3403,18 @@ export default function HomePage() {
                           )}
                         </span>
 
-                        {/* 🆕 Badge de estado de asignación */}
+                        {/* 🆕 Badge de tipo de operación */}
                         {planilla.estadoAprobacion === 'APROBADA' && (
                           <span
                             className={`text-xs font-bold px-3 py-1.5 rounded-full backdrop-blur-sm shadow-lg flex items-center gap-1.5 ${
-                              planilla.aplicadaEn
-                                ? 'bg-blue-500/90 text-white'
+                              planilla.tipoOperacion
+                                ? planilla.tipoOperacion === 'RENDICION'
+                                  ? 'bg-indigo-500/90 text-white'
+                                  : 'bg-emerald-500/90 text-white'
                                 : 'bg-orange-500/90 text-white'
                             }`}
                           >
-                            {planilla.aplicadaEn ? (
+                            {planilla.tipoOperacion ? (
                               <>
                                 <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
                                   <path d="M9 2a1 1 0 000 2h2a1 1 0 100-2H9z" />
@@ -2001,11 +3448,14 @@ export default function HomePage() {
                       </p>
                       <div className="flex items-center justify-between">
                         <span className={`text-xs ${theme.textMuted}`}>
-                          {new Date(planilla.createdAt).toLocaleDateString('es-PE', {
-                            day: '2-digit',
-                            month: 'short',
-                            year: 'numeric'
-                          })}
+                          {planilla.fechaEmision
+                            ? new Date(planilla.fechaEmision).toLocaleDateString('es-PE', {
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric'
+                              })
+                            : 'Sin fecha de emisión'
+                          }
                         </span>
                         <p className="font-bold text-indigo-600 text-lg">
                           S/ {planilla.totalGeneral.toFixed(2)}
@@ -2026,7 +3476,11 @@ export default function HomePage() {
             </div>
           ) : (
             /* CARDS VIEW - FACTURAS/RENDICIONES/CAJAS CHICAS */
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className={`grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 ${
+              columnCount === 4 ? 'lg:grid-cols-4' :
+              columnCount === 5 ? 'lg:grid-cols-4 xl:grid-cols-5' :
+              'lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6'
+            }`}>
               {filteredInvoices.map((invoice, idx) => (
                 <SlideUp key={invoice.id} delay={0.9 + idx * 0.08}>
                 <AnimatedCard
@@ -2132,6 +3586,17 @@ export default function HomePage() {
                             DUPLICADO
                           </span>
                         )}
+                        {/* Badge de Rendición/Caja Chica asignada con estado */}
+                        {invoice.nroRendicion && (
+                          <span className={`text-xs font-bold px-3 py-1.5 rounded-full backdrop-blur-sm flex items-center gap-1 shadow-lg ${
+                            getRendicionStatus(invoice.nroRendicion).isOpen
+                              ? 'bg-green-600/90 text-white'
+                              : 'bg-red-600/90 text-white'
+                          }`}>
+                            {getRendicionStatus(invoice.nroRendicion).label} {invoice.tipoOperacion === 'CAJA_CHICA' ? '💰' : '📋'} {invoice.nroRendicion}
+                            {!getRendicionStatus(invoice.nroRendicion).isOpen && <span className="text-[10px] opacity-80">(Cerrada)</span>}
+                          </span>
+                        )}
                         {/* Badge de Sin Número (alerta naranja) */}
                         {(invoice.tipoOperacion === 'RENDICION' || invoice.tipoOperacion === 'CAJA_CHICA') && !invoice.nroRendicion && (
                           <button
@@ -2159,8 +3624,16 @@ export default function HomePage() {
                         {invoice.invoiceNumber || invoice.serieNumero || 'N/A'}
                       </p>
                       {invoice.rucEmisor && (
-                        <p className={`text-xs ${theme.textMuted} mb-3 truncate`}>
+                        <p className={`text-xs ${theme.textMuted} mb-1 truncate`}>
                           RUC: {invoice.rucEmisor}
+                        </p>
+                      )}
+                      {invoice.user?.name && (
+                        <p className={`text-xs ${theme.textMuted} mb-3 truncate flex items-center gap-1`}>
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                          </svg>
+                          Subido por: {invoice.user.name}
                         </p>
                       )}
                       <div className="flex items-center justify-between">
@@ -2188,11 +3661,19 @@ export default function HomePage() {
       {/* Floating Action Buttons - Solo en vista de tarjetas */}
       {viewMode === 'cards' && (
         <div className="fixed bottom-6 left-0 right-0 px-4 z-30 md:bottom-8">
-          <div className="max-w-7xl mx-auto flex gap-2 md:gap-3">
+          <div className="max-w-[1920px] mx-auto flex gap-2 md:gap-3">
             <button
-              onClick={() => operationType === 'PLANILLA_MOVILIDAD' ? setShowMovilidadForm(true) : setShowCamera(true)}
+              onClick={() => {
+                if (operationType === 'PLANILLA_MOVILIDAD') {
+                  setShowMovilidadForm(true)
+                } else if (operationType === 'GASTO_REPARABLE') {
+                  setShowGastoReparableForm(true)
+                } else {
+                  setShowCamera(true)
+                }
+              }}
               disabled={uploading}
-              className={`flex-1 ${operationType === 'PLANILLA_MOVILIDAD' ? 'bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-700 hover:to-orange-700' : 'bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700'} text-white py-3 md:py-4 rounded-xl md:rounded-2xl text-sm md:text-base font-semibold disabled:opacity-50 shadow-2xl flex items-center justify-center gap-1 md:gap-2 transform hover:scale-[1.02] active:scale-[0.98] transition-all`}
+              className={`flex-1 ${operationType === 'PLANILLA_MOVILIDAD' ? 'bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-700 hover:to-orange-700' : operationType === 'GASTO_REPARABLE' ? 'bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700' : 'bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700'} text-white py-3 md:py-4 rounded-xl md:rounded-2xl text-sm md:text-base font-semibold disabled:opacity-50 shadow-2xl flex items-center justify-center gap-1 md:gap-2 transform hover:scale-[1.02] active:scale-[0.98] transition-all`}
             >
               {operationType === 'PLANILLA_MOVILIDAD' ? (
                 <>
@@ -2200,6 +3681,13 @@ export default function HomePage() {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0" />
                   </svg>
                   <span className="hidden sm:inline">Nueva Planilla</span>
+                </>
+              ) : operationType === 'GASTO_REPARABLE' ? (
+                <>
+                  <svg className="w-5 h-5 md:w-6 md:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                  </svg>
+                  <span className="hidden sm:inline">Nuevo Gasto</span>
                 </>
               ) : (
                 <>
@@ -2276,16 +3764,142 @@ export default function HomePage() {
       )}
 
       {/* Movilidad Form */}
-      {showMovilidadForm && operationType && operationType !== 'RENDICION' && operationType !== 'CAJA_CHICA' && (
+      {showMovilidadForm && operationType === 'PLANILLA_MOVILIDAD' && (
         <MovilidadForm
-          operationType={operationType === 'PLANILLA_MOVILIDAD' ? 'RENDICION' : operationType}
-          nroAsignado={nroRendicion}
           onCancel={() => setShowMovilidadForm(false)}
           onSuccess={() => {
             setShowMovilidadForm(false)
-            loadInvoices()
+            loadPlanillas() // Actualizar lista de planillas inmediatamente
           }}
         />
+      )}
+
+      {/* Gasto Reparable Form */}
+      {showGastoReparableForm && operationType === 'GASTO_REPARABLE' && (
+        <GastoReparableForm
+          onCancel={() => setShowGastoReparableForm(false)}
+          onSuccess={() => {
+            setShowGastoReparableForm(false)
+            loadInvoices() // Actualizar lista
+          }}
+        />
+      )}
+
+      {/* Modal de Asignación en Bloque de Gastos Reparables */}
+      {showBulkAssignGastosModal && (
+        <div
+          className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !bulkProcessingGastos) {
+              setShowBulkAssignGastosModal(false)
+            }
+          }}
+        >
+          <div className="bg-white rounded-3xl max-w-md w-full shadow-2xl max-h-[80vh] overflow-hidden flex flex-col">
+            <div className="bg-gradient-to-r from-rose-600 to-orange-600 text-white p-6 rounded-t-3xl">
+              <h3 className="font-bold text-xl">Asignar {selectedGastosIds.size} Planilla(s)</h3>
+              <p className="text-white/80 text-sm mt-1">Seleccione el destino para las planillas</p>
+            </div>
+
+            <div className="p-6 flex-1">
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Tipo de Destino
+                  </label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setAssignDestinationType('RENDICION')}
+                      className={`p-4 rounded-xl border-2 transition-all ${
+                        assignDestinationType === 'RENDICION'
+                          ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
+                          : 'border-gray-200 hover:border-gray-300'
+                      }`}
+                    >
+                      <div className="text-2xl mb-1">📋</div>
+                      <div className="font-semibold text-sm">Rendición</div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAssignDestinationType('CAJA_CHICA')}
+                      className={`p-4 rounded-xl border-2 transition-all ${
+                        assignDestinationType === 'CAJA_CHICA'
+                          ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                          : 'border-gray-200 hover:border-gray-300'
+                      }`}
+                    >
+                      <div className="text-2xl mb-1">💰</div>
+                      <div className="font-semibold text-sm">Caja Chica</div>
+                    </button>
+                  </div>
+                </div>
+
+                {assignDestinationType && (
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      N° de {assignDestinationType === 'RENDICION' ? 'Rendición' : 'Caja Chica'}
+                    </label>
+                    <input
+                      type="text"
+                      value={assignDestinationType === 'RENDICION' ? assignRendicionNumber : assignCajaChicaNumber}
+                      onChange={(e) => {
+                        if (assignDestinationType === 'RENDICION') {
+                          setAssignRendicionNumber(e.target.value)
+                        } else {
+                          setAssignCajaChicaNumber(e.target.value)
+                        }
+                      }}
+                      placeholder={`Ej: ${assignDestinationType === 'RENDICION' ? '9765' : '123'}`}
+                      className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-indigo-500 focus:ring-0 transition-colors"
+                    />
+                  </div>
+                )}
+
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
+                  <p className="text-sm text-amber-800">
+                    <strong>Nota:</strong> Solo se asignarán las planillas que estén aprobadas y no tengan asignación previa.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-6 border-t border-gray-200 flex gap-3">
+              <button
+                onClick={() => {
+                  setShowBulkAssignGastosModal(false)
+                  setAssignDestinationType('')
+                  setAssignRendicionNumber('')
+                  setAssignCajaChicaNumber('')
+                }}
+                disabled={bulkProcessingGastos}
+                className="flex-1 py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold rounded-xl transition-colors disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={() => {
+                  const nro = assignDestinationType === 'RENDICION' ? assignRendicionNumber : assignCajaChicaNumber
+                  if (!nro) {
+                    alert('Ingrese el número de destino')
+                    return
+                  }
+                  handleBulkAssignGastos(assignDestinationType as 'RENDICION' | 'CAJA_CHICA', nro)
+                }}
+                disabled={bulkProcessingGastos || !assignDestinationType}
+                className={`flex-1 py-3 font-semibold rounded-xl transition-colors disabled:opacity-50 ${
+                  assignDestinationType === 'RENDICION'
+                    ? 'bg-indigo-500 hover:bg-indigo-600 text-white'
+                    : assignDestinationType === 'CAJA_CHICA'
+                    ? 'bg-emerald-500 hover:bg-emerald-600 text-white'
+                    : 'bg-gray-300 text-gray-500'
+                }`}
+              >
+                {bulkProcessingGastos ? 'Procesando...' : 'Asignar'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* User Planillas Modal */}
@@ -2361,11 +3975,18 @@ export default function HomePage() {
                               ? 'text-green-700'
                               : 'text-red-700'
                           }`}>
-                            {new Date(planilla.createdAt).toLocaleDateString('es-PE', {
-                              day: '2-digit',
-                              month: 'short',
-                              year: 'numeric'
-                            })}
+                            {planilla.fechaEmision
+                              ? new Date(planilla.fechaEmision).toLocaleDateString('es-PE', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  year: 'numeric'
+                                })
+                              : new Date(planilla.createdAt).toLocaleDateString('es-PE', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  year: 'numeric'
+                                })
+                            }
                           </p>
                         </div>
                         <div className="text-right">
@@ -2466,12 +4087,12 @@ export default function HomePage() {
                   {invoiceToAssign.tipoOperacion === 'RENDICION'
                     ? rendiciones.map((rend) => (
                         <option key={rend.NroRend} value={rend.NroRend}>
-                          Rendición #{rend.NroRend}
+                          {rend.CodEstado === '00' ? '🟢 Abierta' : '🔴 Cerrada'} - Rendición #{rend.NroRend}{rend.CodUserAsg ? ` (${rend.CodUserAsg})` : ''}
                         </option>
                       ))
                     : rendiciones.map((caja) => (
                         <option key={caja.NroRend} value={caja.NroRend}>
-                          Caja Chica #{caja.NroRend}
+                          {caja.CodEstado === '00' ? '🟢 Abierta' : '🔴 Cerrada'} - {caja.CodLocal || '-'} - {caja.NroRend} - {caja.DesEmpresa || 'Sin empresa'}
                         </option>
                       ))}
                 </select>
@@ -2518,14 +4139,22 @@ export default function HomePage() {
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header del modal */}
-            <div className="sticky top-0 bg-gradient-to-r from-blue-600 to-indigo-600 text-white p-6 flex items-center justify-between rounded-t-3xl z-10">
+            <div className={`sticky top-0 ${selectedPlanillaType === 'GASTO_REPARABLE' ? 'bg-gradient-to-r from-rose-600 to-orange-600' : 'bg-gradient-to-r from-blue-600 to-indigo-600'} text-white p-6 flex items-center justify-between rounded-t-3xl z-10`}>
               <div>
-                <h3 className="font-bold text-xl">📋 Planilla de Movilidad</h3>
-                <p className="text-sm text-white/80">Detalle completo</p>
+                <h3 className="font-bold text-xl">
+                  {selectedPlanillaType === 'GASTO_REPARABLE' ? '📝 Gasto Reparable' : '📋 Planilla de Movilidad'}
+                </h3>
+                <p className="text-sm text-white/80">Detalle completo - N° {selectedPlanilla.nroPlanilla}</p>
               </div>
               <div className="flex items-center gap-2">
+                {/* Botón Imprimir - Para ambos tipos */}
                 <button
-                  onClick={() => window.open(`/planillas-movilidad/${selectedPlanilla.id}/print`, '_blank')}
+                  onClick={() => {
+                    const printUrl = selectedPlanillaType === 'GASTO_REPARABLE'
+                      ? `/gastos-reparables/${selectedPlanilla.id}/print`
+                      : `/planillas-movilidad/${selectedPlanilla.id}/print`
+                    window.open(printUrl, '_blank')
+                  }}
                   className="px-4 py-2 bg-white/20 hover:bg-white/30 rounded-lg font-semibold transition-colors flex items-center gap-2"
                   title="Ver para imprimir"
                 >
@@ -2534,6 +4163,19 @@ export default function HomePage() {
                   </svg>
                   Imprimir
                 </button>
+                {/* Botón eliminar - Solo SUPER_ADMIN y STAFF */}
+                {['SUPER_ADMIN', 'STAFF'].includes(session?.user?.role || '') && (
+                  <button
+                    onClick={() => handleEliminarPlanilla(selectedPlanilla.id, selectedPlanilla.nroPlanilla)}
+                    className="px-4 py-2 bg-red-500/80 hover:bg-red-600 rounded-lg font-semibold transition-colors flex items-center gap-2"
+                    title="Eliminar planilla"
+                  >
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                    </svg>
+                    Eliminar
+                  </button>
+                )}
                 <button
                   onClick={() => {
                     setShowPlanillaDetailModal(false)
@@ -2603,6 +4245,40 @@ export default function HomePage() {
                 )}
               </div>
 
+              {/* 🆕 Botón de editar - Admins pueden editar pendientes/rechazadas, usuarios solo rechazadas propias */}
+              {(() => {
+                const adminRoles = ['SUPER_ADMIN', 'VERIFICADOR', 'ORG_ADMIN', 'STAFF']
+                const isAdmin = adminRoles.includes(session?.user?.role || '')
+                const isCreator = selectedPlanilla.userId === session?.user?.id
+                const canEdit = isAdmin
+                  ? ['RECHAZADA', 'PENDIENTE_APROBACION'].includes(selectedPlanilla.estadoAprobacion)
+                  : selectedPlanilla.estadoAprobacion === 'RECHAZADA' && isCreator
+
+                // URL según el tipo de planilla
+                const editUrl = selectedPlanillaType === 'GASTO_REPARABLE'
+                  ? `/gastos-reparables/${selectedPlanilla.id}/editar`
+                  : `/planillas-movilidad/${selectedPlanilla.id}/editar`
+
+                return canEdit ? (
+                  <div className="mb-6">
+                    <button
+                      onClick={() => {
+                        window.location.href = editUrl
+                      }}
+                      className="w-full bg-gradient-to-r from-orange-600 to-red-600 hover:from-orange-700 hover:to-red-700 text-white py-4 rounded-xl font-semibold transition-all shadow-lg flex items-center justify-center gap-2"
+                    >
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                      </svg>
+                      Editar Planilla
+                    </button>
+                    <p className="text-xs text-center text-gray-600 mt-2">
+                      {isAdmin ? 'Editar esta planilla' : 'Corrige los campos marcados con error y vuelve a enviar para aprobación'}
+                    </p>
+                  </div>
+                ) : null
+              })()}
+
               {/* 🆕 Sección para asignar destino (solo si está aprobada y no asignada) */}
               {selectedPlanilla.estadoAprobacion === 'APROBADA' && !selectedPlanilla.aplicadaEn && (
                 <div className="mb-6 bg-indigo-50 p-6 rounded-xl border-2 border-indigo-300">
@@ -2629,7 +4305,11 @@ export default function HomePage() {
                           name="assignDestinationType"
                           value="RENDICION"
                           checked={assignDestinationType === 'RENDICION'}
-                          onChange={(e) => setAssignDestinationType(e.target.value as 'RENDICION')}
+                          onChange={(e) => {
+                            setAssignDestinationType(e.target.value as 'RENDICION')
+                            setAssignRendicionNumber('')
+                            loadAvailableRendiciones()
+                          }}
                           className="w-4 h-4 text-indigo-600"
                         />
                         <span className="text-sm font-medium text-gray-700">Rendición</span>
@@ -2640,7 +4320,12 @@ export default function HomePage() {
                           name="assignDestinationType"
                           value="CAJA_CHICA"
                           checked={assignDestinationType === 'CAJA_CHICA'}
-                          onChange={(e) => setAssignDestinationType(e.target.value as 'CAJA_CHICA')}
+                          onChange={(e) => {
+                            setAssignDestinationType(e.target.value as 'CAJA_CHICA')
+                            setAssignCajaChicaNumber('')
+                            setAssignCodLocal('')
+                            loadAvailableCajasChicas()
+                          }}
                           className="w-4 h-4 text-indigo-600"
                         />
                         <span className="text-sm font-medium text-gray-700">Caja Chica</span>
@@ -2648,35 +4333,71 @@ export default function HomePage() {
                     </div>
                   </div>
 
-                  {/* Input para número de rendición */}
+                  {/* Select para rendición */}
                   {assignDestinationType === 'RENDICION' && (
                     <div className="mb-4">
                       <label className="block text-sm font-semibold text-gray-700 mb-2">
-                        Número de Rendición:
+                        Seleccionar Rendición:
                       </label>
-                      <input
-                        type="text"
-                        value={assignRendicionNumber}
-                        onChange={(e) => setAssignRendicionNumber(e.target.value)}
-                        placeholder="Ej: 001-2024"
-                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
-                      />
+                      {loadingAvailableList ? (
+                        <div className="flex items-center gap-2 text-gray-500">
+                          <div className="animate-spin h-4 w-4 border-2 border-indigo-600 border-t-transparent rounded-full"></div>
+                          Cargando rendiciones...
+                        </div>
+                      ) : (
+                        <select
+                          value={assignRendicionNumber}
+                          onChange={(e) => setAssignRendicionNumber(e.target.value)}
+                          className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent bg-white text-gray-900"
+                        >
+                          <option value="">-- Seleccione una rendición --</option>
+                          {availableRendiciones.map((rend) => (
+                            <option key={rend.NroRend} value={rend.NroRend}>
+                              {rend.CodEstado === '00' ? '🟢 Abierta' : '🔴 Cerrada'} - Rendición N° {rend.NroRend} - Usuario: {rend.CodUserAsg || '-'}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      {availableRendiciones.length === 0 && !loadingAvailableList && (
+                        <p className="text-xs text-orange-600 mt-1">No hay rendiciones abiertas disponibles</p>
+                      )}
                     </div>
                   )}
 
-                  {/* Input para número de caja chica */}
+                  {/* Select para caja chica */}
                   {assignDestinationType === 'CAJA_CHICA' && (
                     <div className="mb-4">
                       <label className="block text-sm font-semibold text-gray-700 mb-2">
-                        Número de Caja Chica:
+                        Seleccionar Caja Chica:
                       </label>
-                      <input
-                        type="text"
-                        value={assignCajaChicaNumber}
-                        onChange={(e) => setAssignCajaChicaNumber(e.target.value)}
-                        placeholder="Ej: CC-001-2024"
-                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
-                      />
+                      {loadingAvailableList ? (
+                        <div className="flex items-center gap-2 text-gray-500">
+                          <div className="animate-spin h-4 w-4 border-2 border-indigo-600 border-t-transparent rounded-full"></div>
+                          Cargando cajas chicas...
+                        </div>
+                      ) : (
+                        <select
+                          value={assignCajaChicaNumber}
+                          onChange={(e) => {
+                            const nroRend = e.target.value
+                            setAssignCajaChicaNumber(nroRend)
+                            // Obtener el CodLocal de la caja seleccionada
+                            const cajaSeleccionada = availableCajasChicas.find(c => String(c.NroRend) === String(nroRend))
+                            setAssignCodLocal(cajaSeleccionada?.CodLocal || '')
+                          }}
+                          className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent bg-white text-gray-900"
+                        >
+                          <option value="">-- Seleccione una caja chica --</option>
+                          {availableCajasChicas.map((caja) => (
+                            <option key={caja.NroRend} value={caja.NroRend}>
+                              {caja.CodEstado === '00' ? '🟢 Abierta' : '🔴 Cerrada'} - {caja.CodLocal || '-'} - {caja.NroRend} - {caja.DesEmpresa || 'Sin empresa'}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      {availableCajasChicas.length === 0 && !loadingAvailableList && (
+                        <p className="text-xs text-orange-600 mt-1">No hay cajas chicas abiertas disponibles</p>
+                      )}
                     </div>
                   )}
 
@@ -2753,45 +4474,161 @@ export default function HomePage() {
                 </div>
               </div>
 
-              {/* Gastos */}
+              {/* Gastos - Contenido diferente según tipo de planilla */}
               <div className="mb-6">
                 <h4 className="font-bold text-gray-900 mb-3">DETALLE DE GASTOS</h4>
-                <div className="space-y-3">
-                  {selectedPlanilla.gastos && selectedPlanilla.gastos.length > 0 ? (
-                    selectedPlanilla.gastos.map((gasto: any, idx: number) => (
-                      <div key={gasto.id} className="bg-gray-50 p-4 rounded-xl border border-gray-200">
-                        <div className="flex items-center justify-between mb-2">
-                          <span className="text-xs font-bold text-blue-600 bg-blue-100 px-2 py-1 rounded-full">
-                            Gasto #{idx + 1}
-                          </span>
-                          <span className="text-xs text-gray-500">
-                            {new Date(gasto.fechaGasto).toLocaleDateString('es-PE')}
-                          </span>
+
+                {/* Para GASTO_REPARABLE - Mostrar items */}
+                {selectedPlanillaType === 'GASTO_REPARABLE' ? (
+                  <div className="space-y-3">
+                    {selectedPlanilla.items && selectedPlanilla.items.length > 0 ? (
+                      <>
+                        {/* Tabla de items - Desktop */}
+                        <div className="hidden md:block overflow-x-auto bg-white rounded-xl border border-gray-200 shadow-sm">
+                          <table className="w-full text-sm text-gray-900">
+                            <thead>
+                              <tr className="bg-rose-600 text-white">
+                                <th className="px-4 py-3 text-left font-bold">#</th>
+                                <th className="px-4 py-3 text-left font-bold">Fecha</th>
+                                <th className="px-4 py-3 text-left font-bold">Tipo Doc</th>
+                                <th className="px-4 py-3 text-left font-bold">Concepto</th>
+                                <th className="px-4 py-3 text-left font-bold">Tipo Gasto</th>
+                                <th className="px-4 py-3 text-right font-bold">Importe</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-200">
+                              {selectedPlanilla.items.map((item: any, idx: number) => (
+                                <tr key={item.id || idx} className={idx % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
+                                  <td className="px-4 py-3 text-gray-700 font-medium">{idx + 1}</td>
+                                  <td className="px-4 py-3 text-gray-900">
+                                    {item.fechaGasto
+                                      ? new Date(item.fechaGasto).toLocaleDateString('es-PE')
+                                      : item.dia && item.mes && item.anio
+                                        ? `${item.dia}/${item.mes}/${item.anio}`
+                                        : '-'
+                                    }
+                                  </td>
+                                  <td className="px-4 py-3 text-gray-900">{item.tipoDoc || '-'}</td>
+                                  <td className="px-4 py-3 text-gray-900">
+                                    {item.concepto || '-'}
+                                  </td>
+                                  <td className="px-4 py-3">
+                                    <span className="px-2 py-1 bg-orange-100 text-orange-800 text-xs font-semibold rounded-full">
+                                      {item.tipoGasto || '-'}
+                                    </span>
+                                  </td>
+                                  <td className="px-4 py-3 text-right font-bold text-green-700">
+                                    S/ {(item.importe || 0).toFixed(2)}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                            <tfoot>
+                              <tr className="bg-rose-700 text-white font-bold">
+                                <td colSpan={5} className="px-4 py-4 text-right text-lg">
+                                  TOTAL ({selectedPlanilla.items.length} items):
+                                </td>
+                                <td className="px-4 py-4 text-right text-lg">
+                                  S/ {selectedPlanilla.items.reduce((sum: number, item: any) => sum + (item.importe || 0), 0).toFixed(2)}
+                                </td>
+                              </tr>
+                            </tfoot>
+                          </table>
                         </div>
-                        <div className="grid grid-cols-2 gap-3 text-sm">
-                          <div>
-                            <p className="text-xs text-gray-600">Motivo:</p>
-                            <p className="text-gray-900">{gasto.motivo || '-'}</p>
-                          </div>
-                          <div>
-                            <p className="text-xs text-gray-600">Monto:</p>
-                            <p className="text-gray-900 font-bold">S/ {gasto.montoViaje.toFixed(2)}</p>
-                          </div>
-                          <div>
-                            <p className="text-xs text-gray-600">Origen:</p>
-                            <p className="text-gray-900">{gasto.origen || '-'}</p>
-                          </div>
-                          <div>
-                            <p className="text-xs text-gray-600">Destino:</p>
-                            <p className="text-gray-900">{gasto.destino || '-'}</p>
+
+                        {/* Cards para móvil */}
+                        <div className="md:hidden space-y-3">
+                          {selectedPlanilla.items.map((item: any, idx: number) => (
+                            <div key={item.id || idx} className="bg-white p-4 rounded-xl border-2 border-gray-200 shadow-sm">
+                              <div className="flex items-center justify-between mb-3">
+                                <span className="text-sm font-bold text-white bg-rose-600 px-3 py-1 rounded-full">
+                                  Item #{idx + 1}
+                                </span>
+                                <span className="text-sm font-medium text-gray-700 bg-gray-100 px-2 py-1 rounded">
+                                  {item.fechaGasto
+                                    ? new Date(item.fechaGasto).toLocaleDateString('es-PE')
+                                    : item.dia && item.mes && item.anio
+                                      ? `${item.dia}/${item.mes}/${item.anio}`
+                                      : '-'
+                                  }
+                                </span>
+                              </div>
+                              <div className="space-y-2 text-sm">
+                                <div className="flex justify-between items-center py-2 border-b border-gray-100">
+                                  <span className="text-gray-600 font-medium">Tipo Doc:</span>
+                                  <span className="text-gray-900 font-semibold">{item.tipoDoc || '-'}</span>
+                                </div>
+                                <div className="py-2 border-b border-gray-100">
+                                  <span className="text-gray-600 font-medium block mb-1">Concepto:</span>
+                                  <span className="text-gray-900">{item.concepto || '-'}</span>
+                                </div>
+                                <div className="flex justify-between items-center py-2 border-b border-gray-100">
+                                  <span className="text-gray-600 font-medium">Tipo Gasto:</span>
+                                  <span className="px-2 py-1 bg-orange-100 text-orange-800 text-xs font-semibold rounded-full">
+                                    {item.tipoGasto || '-'}
+                                  </span>
+                                </div>
+                                <div className="flex justify-between items-center py-2 bg-green-50 rounded-lg px-3 -mx-1">
+                                  <span className="text-gray-700 font-bold">Importe:</span>
+                                  <span className="text-green-700 font-bold text-lg">S/ {(item.importe || 0).toFixed(2)}</span>
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                          {/* Total móvil */}
+                          <div className="bg-rose-600 text-white p-4 rounded-xl shadow-lg">
+                            <div className="flex justify-between items-center">
+                              <span className="font-bold text-lg">TOTAL ({selectedPlanilla.items.length} items):</span>
+                              <span className="font-bold text-xl">
+                                S/ {selectedPlanilla.items.reduce((sum: number, item: any) => sum + (item.importe || 0), 0).toFixed(2)}
+                              </span>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    ))
-                  ) : (
-                    <p className="text-gray-500 text-center py-4">No hay gastos registrados</p>
-                  )}
-                </div>
+                      </>
+                    ) : (
+                      <p className="text-gray-500 text-center py-4">No hay items registrados</p>
+                    )}
+                  </div>
+                ) : (
+                  /* Para MOVILIDAD - Mostrar gastos */
+                  <div className="space-y-3">
+                    {selectedPlanilla.gastos && selectedPlanilla.gastos.length > 0 ? (
+                      selectedPlanilla.gastos.map((gasto: any, idx: number) => (
+                        <div key={gasto.id} className="bg-gray-50 p-4 rounded-xl border border-gray-200">
+                          <div className="flex items-center justify-between mb-2">
+                            <span className="text-xs font-bold text-blue-600 bg-blue-100 px-2 py-1 rounded-full">
+                              Gasto #{idx + 1}
+                            </span>
+                            <span className="text-xs text-gray-500">
+                              {new Date(gasto.fechaGasto).toLocaleDateString('es-PE')}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-2 gap-3 text-sm">
+                            <div>
+                              <p className="text-xs text-gray-600">Motivo:</p>
+                              <p className="text-gray-900">{gasto.motivo || '-'}</p>
+                            </div>
+                            <div>
+                              <p className="text-xs text-gray-600">Monto:</p>
+                              <p className="text-gray-900 font-bold">S/ {gasto.montoViaje.toFixed(2)}</p>
+                            </div>
+                            <div>
+                              <p className="text-xs text-gray-600">Origen:</p>
+                              <p className="text-gray-900">{gasto.origen || '-'}</p>
+                            </div>
+                            <div>
+                              <p className="text-xs text-gray-600">Destino:</p>
+                              <p className="text-gray-900">{gasto.destino || '-'}</p>
+                            </div>
+                          </div>
+                        </div>
+                      ))
+                    ) : (
+                      <p className="text-gray-500 text-center py-4">No hay gastos registrados</p>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Totales */}
@@ -2925,12 +4762,233 @@ export default function HomePage() {
                 </div>
               )}
 
-              {/* Imagen con zoom */}
+              {/* Sección de Edición - Arriba de la imagen */}
+              <div className="mb-6">
+                <div className="flex items-center justify-between mb-4">
+                  <h4 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+                    <span className="w-8 h-8 bg-gradient-to-br from-amber-500 to-orange-500 rounded-lg flex items-center justify-center text-white text-sm">
+                      ✏️
+                    </span>
+                    Editar Información
+                  </h4>
+                  <button
+                    onClick={() => setShowEditMode(!showEditMode)}
+                    className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
+                      showEditMode
+                        ? 'bg-amber-100 text-amber-700 border-2 border-amber-300'
+                        : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                    }`}
+                  >
+                    {showEditMode ? '📝 Modo Edición Activo' : '🔧 Editar Datos del Documento'}
+                  </button>
+                </div>
+                <div className="space-y-4">
+                  {/* Campos básicos siempre visibles */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-semibold text-gray-700 mb-2">
+                        Concepto del Gasto
+                      </label>
+                      <input
+                        type="text"
+                        value={editingConcepto}
+                        onChange={(e) => setEditingConcepto(e.target.value)}
+                        placeholder="Ej: Materiales de oficina, Transporte, etc."
+                        className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition-all text-gray-900 bg-white placeholder-gray-400"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-semibold text-gray-700 mb-2">
+                        Observación / Comentarios
+                      </label>
+                      <input
+                        type="text"
+                        value={editingObservacion}
+                        onChange={(e) => setEditingObservacion(e.target.value)}
+                        placeholder="Agregar observaciones..."
+                        className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition-all text-gray-900 bg-white placeholder-gray-400"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Campos avanzados del documento - solo visibles en modo edición */}
+                  {showEditMode && (
+                    <div className="mt-4 p-4 bg-amber-50 border-2 border-amber-200 rounded-xl">
+                      <p className="text-sm text-amber-700 mb-4 font-medium">
+                        ⚠️ Edita los datos del documento. Los cambios se sincronizarán con SQL Server.
+                      </p>
+
+                      {/* Datos del Emisor */}
+                      <div className="mb-4">
+                        <p className="text-xs font-bold text-gray-500 uppercase tracking-wide mb-2">Datos del Emisor</p>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-xs font-semibold text-gray-600 mb-1">RUC Emisor</label>
+                            <input
+                              type="text"
+                              value={editingRucEmisor}
+                              onChange={(e) => setEditingRucEmisor(e.target.value)}
+                              placeholder="20123456789"
+                              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:border-amber-500 focus:ring-1 focus:ring-amber-200 text-gray-900 bg-white text-sm font-mono"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-gray-600 mb-1">Razón Social</label>
+                            <input
+                              type="text"
+                              value={editingRazonSocial}
+                              onChange={(e) => setEditingRazonSocial(e.target.value)}
+                              placeholder="Nombre de la empresa"
+                              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:border-amber-500 focus:ring-1 focus:ring-amber-200 text-gray-900 bg-white text-sm"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Datos del Comprobante */}
+                      <div className="mb-4">
+                        <p className="text-xs font-bold text-gray-500 uppercase tracking-wide mb-2">Datos del Comprobante</p>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                          <div>
+                            <label className="block text-xs font-semibold text-gray-600 mb-1">Tipo Documento</label>
+                            <select
+                              value={editingTipoDoc}
+                              onChange={(e) => setEditingTipoDoc(e.target.value)}
+                              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:border-amber-500 focus:ring-1 focus:ring-amber-200 text-gray-900 bg-white text-sm"
+                            >
+                              <option value="">Seleccionar...</option>
+                              <option value="FACTURA">FACTURA</option>
+                              <option value="BOLETA">BOLETA</option>
+                              <option value="RECIBO POR HONORARIOS">RECIBO POR HONORARIOS</option>
+                              <option value="NOTA DE CRÉDITO">NOTA DE CRÉDITO</option>
+                              <option value="NOTA DE DÉBITO">NOTA DE DÉBITO</option>
+                              <option value="TICKET">TICKET</option>
+                              <option value="OTRO">OTRO</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-gray-600 mb-1">Serie-Número</label>
+                            <input
+                              type="text"
+                              value={editingSerieNumero}
+                              onChange={(e) => setEditingSerieNumero(e.target.value)}
+                              placeholder="F001-00012345"
+                              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:border-amber-500 focus:ring-1 focus:ring-amber-200 text-gray-900 bg-white text-sm font-mono"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-gray-600 mb-1">Fecha</label>
+                            <input
+                              type="date"
+                              value={editingFecha}
+                              onChange={(e) => setEditingFecha(e.target.value)}
+                              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:border-amber-500 focus:ring-1 focus:ring-amber-200 text-gray-900 bg-white text-sm"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Montos */}
+                      <div>
+                        <p className="text-xs font-bold text-gray-500 uppercase tracking-wide mb-2">Montos (S/)</p>
+                        <div className="grid grid-cols-3 gap-3">
+                          <div>
+                            <label className="block text-xs font-semibold text-gray-600 mb-1">Subtotal</label>
+                            <input
+                              type="number"
+                              step="0.01"
+                              value={editingSubtotal}
+                              onChange={(e) => setEditingSubtotal(e.target.value)}
+                              placeholder="0.00"
+                              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:border-amber-500 focus:ring-1 focus:ring-amber-200 text-gray-900 bg-white text-sm font-mono text-right"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-gray-600 mb-1">IGV</label>
+                            <input
+                              type="number"
+                              step="0.01"
+                              value={editingIgv}
+                              onChange={(e) => setEditingIgv(e.target.value)}
+                              placeholder="0.00"
+                              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:border-amber-500 focus:ring-1 focus:ring-amber-200 text-gray-900 bg-white text-sm font-mono text-right"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-gray-600 mb-1">Total</label>
+                            <input
+                              type="number"
+                              step="0.01"
+                              value={editingTotal}
+                              onChange={(e) => setEditingTotal(e.target.value)}
+                              placeholder="0.00"
+                              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:border-amber-500 focus:ring-1 focus:ring-amber-200 text-gray-900 bg-white text-sm font-mono text-right font-bold"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex gap-3">
+                    <button
+                      onClick={handleSaveInvoice}
+                      disabled={savingInvoice}
+                      className="flex-1 bg-gradient-to-r from-green-600 to-emerald-600 text-white font-semibold py-3 px-4 rounded-xl hover:from-green-700 hover:to-emerald-700 transition-all shadow-lg flex items-center justify-center gap-2 disabled:opacity-50"
+                    >
+                      {savingInvoice ? (
+                        <svg className="animate-spin h-5 w-5" fill="none" viewBox="0 0 24 24">
+                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                      ) : (
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                        </svg>
+                      )}
+                      Guardar Cambios
+                    </button>
+                    <button
+                      onClick={() => setShowAssignToModal(true)}
+                      className="flex-1 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold py-3 px-4 rounded-xl hover:from-blue-700 hover:to-indigo-700 transition-all shadow-lg flex items-center justify-center gap-2"
+                    >
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                      </svg>
+                      Asignar a Rendición/Caja
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Imagen con zoom y controles de rotación */}
               <div className="mb-6 relative group">
+                {/* Botones de rotación */}
+                <div className="absolute top-3 left-3 z-10 flex gap-2">
+                  <button
+                    onClick={() => handleRotateImage('left')}
+                    className="bg-black/70 hover:bg-black/90 text-white p-2 rounded-lg transition-colors"
+                    title="Girar izquierda"
+                  >
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+                    </svg>
+                  </button>
+                  <button
+                    onClick={() => handleRotateImage('right')}
+                    className="bg-black/70 hover:bg-black/90 text-white p-2 rounded-lg transition-colors"
+                    title="Girar derecha"
+                  >
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 10h-10a8 8 0 00-8 8v2M21 10l-6 6m6-6l-6-6" />
+                    </svg>
+                  </button>
+                </div>
                 <img
                   src={selectedInvoice.imageUrl}
                   alt="Invoice"
-                  className="w-full rounded-2xl shadow-lg cursor-zoom-in"
+                  className="w-full rounded-2xl shadow-lg cursor-zoom-in transition-transform duration-300"
+                  style={{ transform: `rotate(${imageRotation}deg)` }}
                   onClick={(e) => {
                     e.currentTarget.classList.toggle('scale-150')
                     e.currentTarget.classList.toggle('cursor-zoom-out')
@@ -3226,6 +5284,67 @@ export default function HomePage() {
                   </pre>
                 </details>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal para asignar a Rendición o Caja Chica */}
+      {showAssignToModal && selectedInvoice && (
+        <div
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4"
+          onClick={() => setShowAssignToModal(false)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-md w-full shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white p-6 rounded-t-2xl">
+              <h3 className="font-bold text-xl">Asignar Documento</h3>
+              <p className="text-sm text-white/80">Asignar a rendición o caja chica</p>
+            </div>
+            <div className="p-6 space-y-4">
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                  Tipo de Asignación
+                </label>
+                <select
+                  value={assignToType}
+                  onChange={(e) => setAssignToType(e.target.value as 'RENDICION' | 'CAJA_CHICA' | '')}
+                  className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl focus:border-indigo-500 text-gray-900 bg-white"
+                >
+                  <option value="">Seleccionar...</option>
+                  <option value="RENDICION">Rendición de Gastos</option>
+                  <option value="CAJA_CHICA">Caja Chica</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                  Número
+                </label>
+                <input
+                  type="text"
+                  value={assignToNumber}
+                  onChange={(e) => setAssignToNumber(e.target.value)}
+                  placeholder={assignToType === 'CAJA_CHICA' ? 'Número de caja chica' : 'Número de rendición'}
+                  className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl focus:border-indigo-500 text-gray-900 bg-white placeholder-gray-400"
+                />
+              </div>
+              <div className="flex gap-3 mt-6">
+                <button
+                  onClick={() => setShowAssignToModal(false)}
+                  className="flex-1 bg-gray-200 text-gray-700 font-semibold py-3 px-4 rounded-xl hover:bg-gray-300 transition-all"
+                >
+                  Cancelar
+                </button>
+                <button
+                  onClick={handleAssignInvoiceTo}
+                  disabled={savingInvoice || !assignToType || !assignToNumber}
+                  className="flex-1 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold py-3 px-4 rounded-xl hover:from-blue-700 hover:to-indigo-700 transition-all disabled:opacity-50"
+                >
+                  {savingInvoice ? 'Guardando...' : 'Asignar'}
+                </button>
+              </div>
             </div>
           </div>
         </div>

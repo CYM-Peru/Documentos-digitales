@@ -81,11 +81,12 @@ export default function PrintPlanillaPage() {
 
   const formatDate = (dateString: string | null) => {
     if (!dateString) return 'N/A'
-    return new Date(dateString).toLocaleDateString('es-PE', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-    })
+    // Usar la fecha sin conversión de zona horaria para evitar cambios de día
+    const date = new Date(dateString)
+    const year = date.getFullYear()
+    const month = String(date.getMonth() + 1).padStart(2, '0')
+    const day = String(date.getDate()).padStart(2, '0')
+    return `${day}/${month}/${year}`
   }
 
   return (
@@ -246,6 +247,16 @@ export default function PrintPlanillaPage() {
         {/* Footer */}
         <div className="mt-8 text-center text-xs text-gray-500 border-t border-gray-300 pt-4">
           <p>Documento generado electrónicamente - {new Date().toLocaleString('es-PE')}</p>
+        </div>
+
+        {/* Texto Legal - Esquina inferior */}
+        <div className="mt-6 text-left">
+          <p className="text-[8px] text-gray-600 leading-tight">
+            <span className="font-semibold">BASE LEGAL:</span> Inciso a1 del art. 37° de la Ley de Impuesto a la Renta.
+          </p>
+          <p className="text-[8px] text-gray-600 leading-tight">
+            Inciso v del artículo 21° del Reglamento de la Ley del Impuesto a la Renta.
+          </p>
         </div>
 
         {/* Print Button (only visible on screen) */}

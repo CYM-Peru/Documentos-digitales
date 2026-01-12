@@ -1,5 +1,5 @@
 // Service Worker for Push Notifications - Mobile Optimized
-const SW_VERSION = 'v2.3.0'
+const SW_VERSION = 'v2.4.0-bulk'
 
 console.log(`Service Worker ${SW_VERSION} loading...`)
 

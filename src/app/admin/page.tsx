@@ -185,6 +185,7 @@ export default function AdminPage() {
         ocrProvider: formData.ocrProvider,
         emailNotifications: formData.emailNotifications,
         webhookNotifications: formData.webhookNotifications,
+        // WhatsApp settings - Backend still functional, UI hidden
         whatsappEnabled: formData.whatsappEnabled,
         whatsappApproverNumbers: formData.whatsappApproverNumbers || undefined,
         whatsappNotifyPlanillaCreated: formData.whatsappNotifyPlanillaCreated,
@@ -236,7 +237,8 @@ export default function AdminPage() {
 
   const tabs = [
     { id: 'gemini', name: 'Gemini AI', icon: '🤖', gradient: 'from-purple-500 to-indigo-500' },
-    { id: 'whatsapp', name: 'WhatsApp', icon: '💬', gradient: 'from-green-500 to-emerald-600' },
+    // WhatsApp tab hidden - UI only, backend still functional
+    // { id: 'whatsapp', name: 'WhatsApp', icon: '💬', gradient: 'from-green-500 to-emerald-600' },
     { id: 'sunat', name: 'SUNAT API', icon: '🔐', gradient: 'from-blue-600 to-indigo-600' },
     { id: 'google', name: 'Google Sheets', icon: '📊', gradient: 'from-green-500 to-emerald-500' },
     { id: 'aws', name: 'AWS Textract', icon: '☁️', gradient: 'from-orange-500 to-red-500' },
@@ -272,15 +274,28 @@ export default function AdminPage() {
               </div>
             </div>
             {(session?.user.role === 'ORG_ADMIN' || session?.user.role === 'SUPER_ADMIN') && (
-              <button
-                onClick={() => router.push('/admin/users')}
-                className="px-3 py-1.5 text-xs bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-lg font-semibold hover:from-indigo-700 hover:to-purple-700 transition-all shadow-md flex items-center gap-1.5"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
-                </svg>
-                Usuarios
-              </button>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => router.push('/admin/users')}
+                  className="px-3 py-1.5 text-xs bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-lg font-semibold hover:from-indigo-700 hover:to-purple-700 transition-all shadow-md flex items-center gap-1.5"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
+                  </svg>
+                  Usuarios
+                </button>
+                {session?.user.role === 'SUPER_ADMIN' && (
+                  <button
+                    onClick={() => router.push('/admin/configuracion-emails')}
+                    className="px-3 py-1.5 text-xs bg-gradient-to-r from-emerald-600 to-teal-600 text-white rounded-lg font-semibold hover:from-emerald-700 hover:to-teal-700 transition-all shadow-md flex items-center gap-1.5"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                    </svg>
+                    Emails
+                  </button>
+                )}
+              </div>
             )}
           </div>
         </div>
@@ -361,10 +376,23 @@ export default function AdminPage() {
                       onChange={(e) => setFormData({ ...formData, geminiModel: e.target.value })}
                       className="w-full px-3 py-2 text-sm border-2 border-gray-200 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-gray-900 bg-white transition-all"
                     >
-                      <option value="gemini-2.0-flash-exp">⚡ Gemini 2.0 Flash (Experimental) - Rápido y preciso</option>
-                      <option value="gemini-1.5-pro">💎 Gemini 1.5 Pro - Máxima calidad</option>
-                      <option value="gemini-1.5-flash">⚖️ Gemini 1.5 Flash - Balance</option>
+                      <optgroup label="🆕 Gemini 3 (Diciembre 2025)">
+                        <option value="gemini-3-flash-preview">🚀 Gemini 3 Flash - Mejor precisión OCR (~100 docs/día gratis)</option>
+                        <option value="gemini-3-pro-preview">💎 Gemini 3 Pro - Máxima calidad (sin free tier)</option>
+                      </optgroup>
+                      <optgroup label="⚡ Gemini 2.5 (Estable)">
+                        <option value="gemini-2.5-flash">⚡ Gemini 2.5 Flash - Buen balance ($0.30/1M tokens)</option>
+                        <option value="gemini-2.5-flash-lite">💰 Gemini 2.5 Flash-Lite - Económico (~1000 docs/día gratis)</option>
+                        <option value="gemini-2.5-pro">🎯 Gemini 2.5 Pro - Alta precisión (50 docs/día gratis)</option>
+                      </optgroup>
+                      <optgroup label="📦 Gemini 2.0 (Legacy)">
+                        <option value="gemini-2.0-flash-exp">📦 Gemini 2.0 Flash - ~1500 docs/día gratis</option>
+                        <option value="gemini-2.0-flash">📦 Gemini 2.0 Flash (Estable)</option>
+                      </optgroup>
                     </select>
+                    <p className="mt-1 text-xs text-gray-500">
+                      💡 Recomendado: Gemini 3 Flash para mejor OCR, o 2.0 Flash para alto volumen gratis
+                    </p>
                   </div>
 
                   <div>
@@ -396,8 +424,8 @@ Analiza esta factura peruana y extrae:
             </div>
           )}
 
-          {/* WhatsApp Notifications Tab */}
-          {activeTab === 'whatsapp' && (
+          {/* WhatsApp Notifications Tab - HIDDEN (UI only, backend still functional) */}
+          {false && activeTab === 'whatsapp' && (
             <div className="space-y-3 animate-fade-in-up">
               <div className="bg-white/80 backdrop-blur-sm rounded-xl p-4 border border-green-100 shadow-md">
                 <div className="flex items-start justify-between mb-3">

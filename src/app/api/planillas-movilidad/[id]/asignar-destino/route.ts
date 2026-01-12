@@ -46,7 +46,7 @@ export async function POST(
       )
     }
 
-    // Buscar la planilla
+    // Buscar la planilla (incluyendo sede para codLocal)
     const planilla = await prisma.movilidadPlanilla.findUnique({
       where: { id },
       include: {
@@ -55,6 +55,12 @@ export async function POST(
           select: {
             name: true,
             email: true,
+            sede: {
+              select: {
+                codLocal: true,
+                nombre: true,
+              },
+            },
           },
         },
         aprobadoPor: {
@@ -76,7 +82,7 @@ export async function POST(
     // Verificar que pertenece al usuario o que el usuario es admin/supervisor/aprobador
     const canAssign =
       planilla.userId === session.user.id ||
-      ['ADMIN', 'SUPERVISOR', 'APROBADOR'].includes(session.user.role)
+      ['SUPER_ADMIN', 'ORG_ADMIN', 'ADMIN', 'SUPERVISOR', 'APROBADOR'].includes(session.user.role)
 
     if (!canAssign) {
       return NextResponse.json(
@@ -130,6 +136,12 @@ export async function POST(
           select: {
             name: true,
             email: true,
+            sede: {
+              select: {
+                codLocal: true,
+                nombre: true,
+              },
+            },
           },
         },
         aprobadoPor: {
@@ -154,6 +166,10 @@ export async function POST(
 
     if (settings?.sqlServerHost) {
       try {
+        // Obtener codLocal de la sede del usuario
+        const userCodLocal = planillaActualizada.user.sede?.codLocal || undefined
+        console.log(`📍 CodLocal de sede del usuario: ${userCodLocal} (${planillaActualizada.user.sede?.nombre || 'Sin sede'})`)
+
         // Preparar datos para SQL Server
         const sqlData = {
           id: planillaActualizada.id,
@@ -169,10 +185,11 @@ export async function POST(
           totalViaje: planillaActualizada.totalViaje,
           totalDia: planillaActualizada.totalDia,
           totalGeneral: planillaActualizada.totalGeneral,
-          usuario: planillaActualizada.user.email?.split('@')[0] || '',
+          usuario: planillaActualizada.user.email || '',
           nroRendicion: planillaActualizada.nroRendicion || undefined,
           nroCajaChica: planillaActualizada.nroCajaChica || undefined,
           tipoOperacion: planillaActualizada.tipoOperacion as 'RENDICION' | 'CAJA_CHICA',
+          codLocal: userCodLocal, // CodLocal de la sede del usuario
           gastos: planillaActualizada.gastos.map((g) => ({
             fechaGasto: g.fechaGasto || undefined,
             dia: g.dia || undefined,
