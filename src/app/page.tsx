@@ -142,6 +142,16 @@ export default function HomePage() {
   const [bulkProcessingGastos, setBulkProcessingGastos] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false) // 🆕 Estado del menú hamburguesa
 
+  // Estados para el panel de saldos de tiendas
+  const [showSaldosPanel, setShowSaldosPanel] = useState(false)
+  const [saldos, setSaldos] = useState<any[]>([])
+  const [loadingSaldos, setLoadingSaldos] = useState(false)
+  const [saldosFiltroCajaChica, setSaldosFiltroCajaChica] = useState('')
+  const [saldosFiltroTienda, setSaldosFiltroTienda] = useState('')
+  const [saldosFiltroSede, setSaldosFiltroSede] = useState<'todas' | 'lima' | 'provincia'>('todas')
+  const [saldosSortColumn, setSaldosSortColumn] = useState<string>('nombreTienda')
+  const [saldosSortDirection, setSaldosSortDirection] = useState<'asc' | 'desc'>('asc')
+
   // 🆕 Estados para asignación de destino de planilla
   const [assignDestinationType, setAssignDestinationType] = useState<'RENDICION' | 'CAJA_CHICA' | ''>('')
   const [assignRendicionNumber, setAssignRendicionNumber] = useState('')
@@ -244,6 +254,27 @@ export default function HomePage() {
     } finally {
       setLoadingGastosReparables(false)
       setLoading(false)
+    }
+  }, [])
+
+  // Función para cargar saldos de tiendas
+  const loadSaldos = useCallback(async () => {
+    try {
+      console.log('🔄 Cargando saldos de tiendas...')
+      setLoadingSaldos(true)
+      const response = await fetch('/api/saldos')
+      const data = await response.json()
+      console.log('📊 Respuesta API saldos:', data)
+      if (Array.isArray(data)) {
+        setSaldos(data)
+        console.log('💰 Saldos cargados:', data.length)
+      } else {
+        console.error('❌ API no retornó un array')
+      }
+    } catch (error) {
+      console.error('❌ Error loading saldos:', error)
+    } finally {
+      setLoadingSaldos(false)
     }
   }, [])
 
@@ -879,6 +910,13 @@ export default function HomePage() {
       loadRendiciones()
     }
   }, [loadRendiciones, status, operationType, modoTrabajo, filtroUsuarioRend])
+
+  // Cargar saldos cuando se active el panel
+  useEffect(() => {
+    if (status === 'authenticated' && showSaldosPanel && operationType === 'CAJA_CHICA') {
+      loadSaldos()
+    }
+  }, [status, showSaldosPanel, operationType, loadSaldos])
 
   // Cargar rendiciones disponibles para asignación de planillas
   const loadAvailableRendiciones = async () => {
@@ -2213,6 +2251,25 @@ export default function HomePage() {
                   ))}
                 </div>
 
+                {/* Botón Saldos Tiendas - Solo para CAJA_CHICA y roles con permisos */}
+                {operationType === 'CAJA_CHICA' && ['SUPER_ADMIN', 'ORG_ADMIN', 'APROBADOR', 'STAFF'].includes(session?.user?.role || '') && (
+                  <>
+                    <div className="hidden sm:block w-px h-6 bg-slate-300" />
+                    <motion.button
+                      whileHover={{ scale: 1.05 }}
+                      whileTap={{ scale: 0.95 }}
+                      onClick={() => setShowSaldosPanel(!showSaldosPanel)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 ${
+                        showSaldosPanel
+                          ? 'bg-purple-600 text-white shadow-md'
+                          : 'bg-purple-100 text-purple-700 hover:bg-purple-200'
+                      }`}
+                    >
+                      💰 Saldos Tiendas
+                    </motion.button>
+                  </>
+                )}
+
                 {/* Solo para roles superiores: Toggle + Filtro usuario */}
                 {['SUPER_ADMIN', 'STAFF', 'VERIFICADOR', 'APROBADOR'].includes(session?.user?.role || '') && (
                   <>
@@ -2288,6 +2345,365 @@ export default function HomePage() {
             </button>
           </div>
         )}
+
+        {/* Panel de Saldos de Tiendas */}
+        <AnimatePresence>
+          {showSaldosPanel && operationType === 'CAJA_CHICA' && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.3 }}
+              className="mb-6"
+            >
+              <div className="bg-gradient-to-br from-purple-50 to-indigo-50 border-2 border-purple-200 rounded-xl p-4 shadow-lg">
+                {/* Encabezado */}
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 bg-gradient-to-br from-purple-600 to-indigo-600 rounded-lg flex items-center justify-center">
+                      <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      </svg>
+                    </div>
+                    <div>
+                      <h3 className="text-lg font-bold text-gray-900">Saldos de Tiendas</h3>
+                      <p className="text-xs text-gray-600">Gestión de saldos de caja chica por tienda</p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => loadSaldos()}
+                    disabled={loadingSaldos}
+                    className="px-3 py-1.5 bg-purple-600 text-white rounded-lg text-xs font-semibold hover:bg-purple-700 disabled:opacity-50 transition-all"
+                  >
+                    {loadingSaldos ? 'Cargando...' : '🔄 Actualizar'}
+                  </button>
+                </div>
+
+                {/* Filtros */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
+                  {/* Filtro por Nro Caja Chica */}
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1">N° Caja Chica</label>
+                    <select
+                      value={saldosFiltroCajaChica}
+                      onChange={(e) => setSaldosFiltroCajaChica(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-purple-200 rounded-lg text-sm focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
+                    >
+                      <option value="">Todas las cajas</option>
+                      {Array.from(new Set(rendiciones.map(r => String(r.NroRend)))).sort().map(nro => (
+                        <option key={nro} value={nro}>Caja N° {nro}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Filtro por Tienda */}
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1">Buscar Tienda</label>
+                    <input
+                      type="text"
+                      value={saldosFiltroTienda}
+                      onChange={(e) => setSaldosFiltroTienda(e.target.value)}
+                      placeholder="Nombre o email..."
+                      className="w-full px-3 py-2 bg-white border border-purple-200 rounded-lg text-sm focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
+                    />
+                  </div>
+
+                  {/* Filtro por Sede */}
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1">Sede</label>
+                    <select
+                      value={saldosFiltroSede}
+                      onChange={(e) => setSaldosFiltroSede(e.target.value as 'todas' | 'lima' | 'provincia')}
+                      className="w-full px-3 py-2 bg-white border border-purple-200 rounded-lg text-sm focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
+                    >
+                      <option value="todas">Todas las Sedes</option>
+                      <option value="lima">Tiendas Lima</option>
+                      <option value="provincia">Tiendas Provincia</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Tabla de Saldos */}
+                {loadingSaldos ? (
+                  <div className="text-center py-8">
+                    <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-purple-600"></div>
+                    <p className="mt-2 text-sm text-gray-600">Cargando saldos...</p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="bg-purple-100 border-b-2 border-purple-300">
+                          <th
+                            className="px-3 py-2 text-left font-semibold text-gray-700 cursor-pointer hover:bg-purple-200 transition-colors"
+                            onClick={() => {
+                              if (saldosSortColumn === 'nombreTienda') {
+                                setSaldosSortDirection(saldosSortDirection === 'asc' ? 'desc' : 'asc')
+                              } else {
+                                setSaldosSortColumn('nombreTienda')
+                                setSaldosSortDirection('asc')
+                              }
+                            }}
+                          >
+                            <div className="flex items-center gap-1">
+                              Tienda
+                              {saldosSortColumn === 'nombreTienda' && (
+                                <span>{saldosSortDirection === 'asc' ? '↑' : '↓'}</span>
+                              )}
+                            </div>
+                          </th>
+                          <th className="px-3 py-2 text-left font-semibold text-gray-700">Email</th>
+                          <th
+                            className="px-3 py-2 text-left font-semibold text-gray-700 cursor-pointer hover:bg-purple-200 transition-colors"
+                            onClick={() => {
+                              if (saldosSortColumn === 'sede') {
+                                setSaldosSortDirection(saldosSortDirection === 'asc' ? 'desc' : 'asc')
+                              } else {
+                                setSaldosSortColumn('sede')
+                                setSaldosSortDirection('asc')
+                              }
+                            }}
+                          >
+                            <div className="flex items-center gap-1">
+                              Sede
+                              {saldosSortColumn === 'sede' && (
+                                <span>{saldosSortDirection === 'asc' ? '↑' : '↓'}</span>
+                              )}
+                            </div>
+                          </th>
+                          <th
+                            className="px-3 py-2 text-left font-semibold text-gray-700 cursor-pointer hover:bg-purple-200 transition-colors"
+                            onClick={() => {
+                              if (saldosSortColumn === 'codLocal') {
+                                setSaldosSortDirection(saldosSortDirection === 'asc' ? 'desc' : 'asc')
+                              } else {
+                                setSaldosSortColumn('codLocal')
+                                setSaldosSortDirection('asc')
+                              }
+                            }}
+                          >
+                            <div className="flex items-center gap-1">
+                              N° Caja
+                              {saldosSortColumn === 'codLocal' && (
+                                <span>{saldosSortDirection === 'asc' ? '↑' : '↓'}</span>
+                              )}
+                            </div>
+                          </th>
+                          <th
+                            className="px-3 py-2 text-right font-semibold text-gray-700 cursor-pointer hover:bg-purple-200 transition-colors"
+                            onClick={() => {
+                              if (saldosSortColumn === 'montoAsignado') {
+                                setSaldosSortDirection(saldosSortDirection === 'asc' ? 'desc' : 'asc')
+                              } else {
+                                setSaldosSortColumn('montoAsignado')
+                                setSaldosSortDirection('asc')
+                              }
+                            }}
+                          >
+                            <div className="flex items-center justify-end gap-1">
+                              Monto Asignado
+                              {saldosSortColumn === 'montoAsignado' && (
+                                <span>{saldosSortDirection === 'asc' ? '↑' : '↓'}</span>
+                              )}
+                            </div>
+                          </th>
+                          <th
+                            className="px-3 py-2 text-right font-semibold text-gray-700 cursor-pointer hover:bg-purple-200 transition-colors"
+                            onClick={() => {
+                              if (saldosSortColumn === 'saldoActual') {
+                                setSaldosSortDirection(saldosSortDirection === 'asc' ? 'desc' : 'asc')
+                              } else {
+                                setSaldosSortColumn('saldoActual')
+                                setSaldosSortDirection('asc')
+                              }
+                            }}
+                          >
+                            <div className="flex items-center justify-end gap-1">
+                              Saldo Actual
+                              {saldosSortColumn === 'saldoActual' && (
+                                <span>{saldosSortDirection === 'asc' ? '↑' : '↓'}</span>
+                              )}
+                            </div>
+                          </th>
+                          <th
+                            className="px-3 py-2 text-left font-semibold text-gray-700 cursor-pointer hover:bg-purple-200 transition-colors"
+                            onClick={() => {
+                              if (saldosSortColumn === 'ultimaActualizacion') {
+                                setSaldosSortDirection(saldosSortDirection === 'asc' ? 'desc' : 'asc')
+                              } else {
+                                setSaldosSortColumn('ultimaActualizacion')
+                                setSaldosSortDirection('asc')
+                              }
+                            }}
+                          >
+                            <div className="flex items-center gap-1">
+                              Última Act.
+                              {saldosSortColumn === 'ultimaActualizacion' && (
+                                <span>{saldosSortDirection === 'asc' ? '↑' : '↓'}</span>
+                              )}
+                            </div>
+                          </th>
+                          {['SUPER_ADMIN', 'ORG_ADMIN', 'APROBADOR'].includes(session?.user?.role || '') && (
+                            <th className="px-3 py-2 text-center font-semibold text-gray-700">Acciones</th>
+                          )}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(() => {
+                          // Aplicar filtros
+                          let filtered = saldos.filter(s => {
+                            // Filtro por caja chica
+                            if (saldosFiltroCajaChica && s.codLocal !== saldosFiltroCajaChica) return false
+
+                            // Filtro por tienda
+                            if (saldosFiltroTienda) {
+                              const searchLower = saldosFiltroTienda.toLowerCase()
+                              const tiendaMatch = s.nombreTienda?.toLowerCase().includes(searchLower)
+                              const emailMatch = s.user?.email?.toLowerCase().includes(searchLower)
+                              if (!tiendaMatch && !emailMatch) return false
+                            }
+
+                            // Filtro por sede
+                            if (saldosFiltroSede !== 'todas') {
+                              const sedeNombre = s.user?.sede?.nombre?.toLowerCase() || ''
+                              if (saldosFiltroSede === 'lima' && !sedeNombre.includes('lima')) return false
+                              if (saldosFiltroSede === 'provincia' && sedeNombre.includes('lima')) return false
+                            }
+
+                            return true
+                          })
+
+                          // Aplicar ordenamiento
+                          filtered.sort((a, b) => {
+                            let aVal: any, bVal: any
+
+                            switch (saldosSortColumn) {
+                              case 'nombreTienda':
+                                aVal = a.nombreTienda || ''
+                                bVal = b.nombreTienda || ''
+                                break
+                              case 'sede':
+                                aVal = a.user?.sede?.nombre || ''
+                                bVal = b.user?.sede?.nombre || ''
+                                break
+                              case 'codLocal':
+                                aVal = a.codLocal || ''
+                                bVal = b.codLocal || ''
+                                break
+                              case 'montoAsignado':
+                                aVal = a.montoAsignado || 0
+                                bVal = b.montoAsignado || 0
+                                break
+                              case 'saldoActual':
+                                aVal = a.saldoActual || 0
+                                bVal = b.saldoActual || 0
+                                break
+                              case 'ultimaActualizacion':
+                                aVal = new Date(a.ultimaActualizacion || 0).getTime()
+                                bVal = new Date(b.ultimaActualizacion || 0).getTime()
+                                break
+                              default:
+                                aVal = a.nombreTienda || ''
+                                bVal = b.nombreTienda || ''
+                            }
+
+                            if (typeof aVal === 'string') {
+                              const comparison = aVal.localeCompare(bVal)
+                              return saldosSortDirection === 'asc' ? comparison : -comparison
+                            } else {
+                              return saldosSortDirection === 'asc' ? aVal - bVal : bVal - aVal
+                            }
+                          })
+
+                          return filtered.length === 0 ? (
+                            <tr>
+                              <td colSpan={['SUPER_ADMIN', 'ORG_ADMIN', 'APROBADOR'].includes(session?.user?.role || '') ? 8 : 7} className="px-3 py-8 text-center text-gray-500">
+                                {saldos.length === 0 ? 'No hay saldos registrados' : 'No se encontraron resultados con los filtros aplicados'}
+                              </td>
+                            </tr>
+                          ) : filtered.map((saldo) => (
+                            <tr key={saldo.id} className="border-b border-purple-100 hover:bg-purple-50 transition-colors">
+                              <td className="px-3 py-2 font-medium text-gray-900">{saldo.nombreTienda || 'Sin nombre'}</td>
+                              <td className="px-3 py-2 text-gray-700 text-xs">{saldo.user?.email || '-'}</td>
+                              <td className="px-3 py-2 text-gray-700">{saldo.user?.sede?.nombre || '-'}</td>
+                              <td className="px-3 py-2 text-gray-700">{saldo.codLocal || '-'}</td>
+                              <td className="px-3 py-2 text-right font-semibold text-blue-700">
+                                S/ {(saldo.montoAsignado || 0).toFixed(2)}
+                              </td>
+                              <td className="px-3 py-2 text-right font-bold text-green-700">
+                                S/ {(saldo.saldoActual || 0).toFixed(2)}
+                              </td>
+                              <td className="px-3 py-2 text-gray-600 text-xs">
+                                {saldo.ultimaActualizacion ? new Date(saldo.ultimaActualizacion).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '-'}
+                              </td>
+                              {['SUPER_ADMIN', 'ORG_ADMIN', 'APROBADOR'].includes(session?.user?.role || '') && (
+                                <td className="px-3 py-2">
+                                  <div className="flex items-center justify-center gap-1">
+                                    <button
+                                      onClick={() => alert('Función de recarga en desarrollo')}
+                                      className="px-2 py-1 bg-blue-100 text-blue-700 rounded text-xs hover:bg-blue-200 transition-colors"
+                                      title="Recargar saldo"
+                                    >
+                                      ⬆️
+                                    </button>
+                                    <button
+                                      onClick={() => alert('Función de ajuste en desarrollo')}
+                                      className="px-2 py-1 bg-yellow-100 text-yellow-700 rounded text-xs hover:bg-yellow-200 transition-colors"
+                                      title="Ajustar saldo"
+                                    >
+                                      ⚙️
+                                    </button>
+                                    <button
+                                      onClick={() => alert('Función de historial en desarrollo')}
+                                      className="px-2 py-1 bg-gray-100 text-gray-700 rounded text-xs hover:bg-gray-200 transition-colors"
+                                      title="Ver historial"
+                                    >
+                                      📋
+                                    </button>
+                                  </div>
+                                </td>
+                              )}
+                            </tr>
+                          ))
+                        })()}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                {/* Resumen */}
+                {!loadingSaldos && saldos.length > 0 && (
+                  <div className="mt-4 p-3 bg-white rounded-lg border border-purple-200">
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-center">
+                      <div>
+                        <p className="text-xs text-gray-600 mb-1">Total Tiendas</p>
+                        <p className="text-lg font-bold text-gray-900">{saldos.length}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-gray-600 mb-1">Monto Total Asignado</p>
+                        <p className="text-lg font-bold text-blue-700">
+                          S/ {saldos.reduce((sum, s) => sum + (s.montoAsignado || 0), 0).toFixed(2)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-gray-600 mb-1">Saldo Total Actual</p>
+                        <p className="text-lg font-bold text-green-700">
+                          S/ {saldos.reduce((sum, s) => sum + (s.saldoActual || 0), 0).toFixed(2)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-gray-600 mb-1">Total Gastado</p>
+                        <p className="text-lg font-bold text-red-700">
+                          S/ {saldos.reduce((sum, s) => sum + ((s.montoAsignado || 0) - (s.saldoActual || 0)), 0).toFixed(2)}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Invoices list */}
         <div>
