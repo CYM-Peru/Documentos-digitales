@@ -589,6 +589,62 @@ export class SqlServerService {
   }
 
   /**
+   * Obtiene las cajas chicas filtradas por CodLocal
+   * @param codLocal - Código de local (1, 11, etc.). Si es null/vacío, devuelve TODAS las cajas chicas.
+   * @param soloAbiertas - Si es true, solo abiertas (CodEstado='00'). Si es false, solo cerradas. Si es null, todas.
+   * @returns Lista de cajas chicas
+   */
+  async getCajasChicasByCodLocal(codLocal?: string | null, soloAbiertas: boolean | null = true): Promise<CajaChicaPendiente[]> {
+    try {
+      const pool = await this.getPool()
+      const estadoFilter = soloAbiertas === null ? "" : (soloAbiertas ? "AND a.CodEstado = '00'" : "AND a.CodEstado = '01'")
+
+      // Si no hay CodLocal especificado, devolver TODAS las cajas chicas
+      if (!codLocal) {
+        const estadoMsg = soloAbiertas === null ? '(todas)' : (soloAbiertas ? '(solo abiertas)' : '(solo cerradas)')
+        console.log(`💰 SQL Server - Consultando TODAS las cajas chicas ${estadoMsg}`)
+
+        const result = await pool
+          .request()
+          .query(`
+            SELECT a.CodLocal, a.NroRend, a.CodUserAsg, a.CodEstado, b.DesEmpresa
+            FROM AZALEIAPERU.DBO.CntCtaCajaChica a
+            LEFT JOIN AZALEIAPERU.DBO.MaeEmpresas b ON a.CodLocal = b.CodEmpresa
+            WHERE YEAR(a.FchReg) >= 2025
+              ${estadoFilter}
+            ORDER BY a.NroRend DESC
+          `)
+
+        console.log(`✅ SQL Server - ${result.recordset.length} cajas chicas encontradas (TODAS)`)
+        return result.recordset
+      }
+
+      // Filtrar por CodLocal
+      const estadoMsg = soloAbiertas === null ? '(todas)' : (soloAbiertas ? '(solo abiertas)' : '(solo cerradas)')
+      console.log(`💰 SQL Server - Consultando cajas chicas para CodLocal: ${codLocal} ${estadoMsg}`)
+
+      const result = await pool
+        .request()
+        .input('CodLocal', sql.Int, parseInt(codLocal))
+        .query(`
+          SELECT a.CodLocal, a.NroRend, a.CodUserAsg, a.CodEstado, b.DesEmpresa
+          FROM AZALEIAPERU.DBO.CntCtaCajaChica a
+          LEFT JOIN AZALEIAPERU.DBO.MaeEmpresas b ON a.CodLocal = b.CodEmpresa
+          WHERE YEAR(a.FchReg) >= 2025
+            AND a.CodLocal = @CodLocal
+            ${estadoFilter}
+          ORDER BY a.NroRend DESC
+        `)
+
+      console.log(`✅ SQL Server - ${result.recordset.length} cajas chicas encontradas para CodLocal ${codLocal}`)
+      return result.recordset
+    } catch (error: any) {
+      console.error('❌ SQL Server - Error al obtener cajas chicas por CodLocal:', error.message)
+      throw new Error(`Failed to get cajas chicas by CodLocal: ${error.message}`)
+    }
+  }
+
+  /**
    * Obtiene la caja chica abierta para un CodLocal específico
    * @param codLocal - Código de local (1=Arica, 11=Lurín)
    * @returns La caja chica abierta o null si no existe

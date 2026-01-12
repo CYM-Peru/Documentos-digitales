@@ -10,6 +10,10 @@ import { decrypt } from '@/lib/encryption'
  * Query params:
  *   - soloAbiertas: "true" o "false" - Filtra solo CodEstado='00' (abiertas) o '01' (cerradas)
  *   - Si no se pasa soloAbiertas, por defecto retorna solo abiertas (true)
+ *
+ * FILTRADO POR CODLOCAL:
+ * - Cada usuario ve solo las cajas chicas de su CodLocal (sede)
+ * - Solo SUPER_ADMIN y STAFF ven TODAS las cajas chicas
  */
 export async function GET(request: NextRequest) {
   try {
@@ -22,10 +26,6 @@ export async function GET(request: NextRequest) {
     // Obtener parámetro de query
     const { searchParams } = new URL(request.url)
     const soloAbiertasParam = searchParams.get('soloAbiertas')
-    // Si no se pasa el parámetro, por defecto es true (solo abiertas)
-    // Si se pasa 'true', retorna true (solo abiertas)
-    // Si se pasa 'false', retorna false (solo cerradas)
-    // Si se pasa 'null', retorna null (todas)
     const soloAbiertas: boolean | null =
       soloAbiertasParam === null ? true :
       soloAbiertasParam === 'null' ? null :
@@ -34,8 +34,8 @@ export async function GET(request: NextRequest) {
     // Modo trabajo: filtrar solo las del usuario aunque sea admin
     const modoTrabajo = searchParams.get('modoTrabajo') === 'true'
 
-    // Filtro por usuario específico (para admins que quieren ver de otro usuario)
-    const filterByUser = searchParams.get('filterByUser') || ''
+    // Filtro por CodLocal específico (para admins que quieren ver de otro local)
+    const filterByCodLocal = searchParams.get('filterByCodLocal') || ''
 
     // Obtener configuración de SQL Server
     const settings = await prisma.organizationSettings.findFirst({
@@ -52,36 +52,35 @@ export async function GET(request: NextRequest) {
       })
     }
 
-    // Verificar si el usuario puede ver TODAS las cajas chicas
-    // STAFF, SUPER_ADMIN, VERIFICADOR y APROBADOR ven todas, los demás solo las suyas
-    // USER_L1_TIENDAS solo ve sus propias cajas chicas
-    const canViewAll = ['SUPER_ADMIN', 'STAFF', 'VERIFICADOR', 'APROBADOR'].includes(session.user.role)
+    // Solo SUPER_ADMIN y STAFF pueden ver TODAS las cajas chicas
+    // Todos los demás (incluyendo APROBADOR, VERIFICADOR, USER_L1, USER_L2, etc.) ven solo las de su CodLocal
+    const canViewAll = ['SUPER_ADMIN', 'STAFF'].includes(session.user.role)
 
-    // Obtener el username del usuario desde la base de datos
+    // Obtener el usuario con su sede para saber su CodLocal
     const user = await prisma.user.findUnique({
       where: { id: session.user.id },
-      select: { username: true, email: true },
+      select: {
+        username: true,
+        email: true,
+        sede: {
+          select: {
+            codLocal: true,
+            nombre: true
+          }
+        }
+      },
     })
 
-    // Usar el username del usuario, o extraer del email como fallback
-    const username = user?.username || user?.email?.split('@')[0] || ''
+    const userCodLocal = user?.sede?.codLocal || null
 
     console.log('💰💰💰 [CAJAS-CHICAS API] ===== INICIO =====')
     console.log('💰 User email:', user?.email)
-    console.log('💰 Username (de DB):', user?.username)
-    console.log('💰 Username usado:', username)
     console.log('💰 User role:', session.user.role)
+    console.log('💰 Sede:', user?.sede?.nombre)
+    console.log('💰 CodLocal del usuario:', userCodLocal)
     console.log('💰 Can view all:', canViewAll)
     console.log('💰 Solo abiertas:', soloAbiertas)
     console.log('💰 Modo trabajo:', modoTrabajo)
-
-    if (!canViewAll && !username) {
-      console.log('❌ Username vacío y no puede ver todas!')
-      return NextResponse.json(
-        { error: 'Usuario sin username asignado' },
-        { status: 400 }
-      )
-    }
 
     // Conectar a SQL Server
     const sqlService = new SqlServerService({
@@ -94,25 +93,33 @@ export async function GET(request: NextRequest) {
       trustServerCertificate: settings.sqlServerTrustCert,
     })
 
-    // Determinar el filtro de usuario:
-    // 1. Si hay filterByUser específico (admin filtrando por otro usuario), usar ese
-    // 2. Si está en modo trabajo, filtrar por username del usuario logueado
+    // Determinar el filtro de CodLocal:
+    // 1. Si hay filterByCodLocal específico (admin filtrando por otro local), usar ese
+    // 2. Si está en modo trabajo, filtrar por CodLocal del usuario logueado
     // 3. Si puede ver todas y NO está en modo trabajo, no filtrar
-    // 4. Si no puede ver todas, siempre filtrar por su username
-    let filterUsername: string | null = null
-    if (filterByUser && canViewAll) {
-      filterUsername = filterByUser
-    } else if (modoTrabajo) {
-      filterUsername = username
+    // 4. Si no puede ver todas, siempre filtrar por su CodLocal
+    let filterCodLocal: string | null = null
+    if (filterByCodLocal && canViewAll) {
+      filterCodLocal = filterByCodLocal
+    } else if (modoTrabajo && userCodLocal) {
+      filterCodLocal = userCodLocal
     } else if (!canViewAll) {
-      filterUsername = username
+      filterCodLocal = userCodLocal
+      if (!filterCodLocal) {
+        console.log('⚠️ Usuario sin CodLocal asignado, no puede ver cajas chicas')
+        await sqlService.close()
+        return NextResponse.json({
+          success: true,
+          cajasChicas: [],
+          message: 'Usuario sin sede/CodLocal asignado',
+        })
+      }
     }
-    console.log('💰 Llamando a getCajasChicasPendientes con username:', filterUsername || 'TODAS (sin filtro)')
+    console.log('💰 Filtrando por CodLocal:', filterCodLocal || 'TODAS (sin filtro)')
 
-    // Obtener cajas chicas (con filtro de estado)
-    const cajasChicas = await sqlService.getCajasChicasPendientes(filterUsername, soloAbiertas)
+    // Obtener cajas chicas filtradas por CodLocal
+    const cajasChicas = await sqlService.getCajasChicasByCodLocal(filterCodLocal, soloAbiertas)
 
-    console.log('💰 Resultado de getCajasChicasPendientes:', JSON.stringify(cajasChicas, null, 2))
     console.log('💰 Número de cajas chicas encontradas:', cajasChicas.length)
 
     // Cerrar conexión
@@ -123,7 +130,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       success: true,
       cajasChicas,
-      username,
+      codLocal: userCodLocal,
+      sede: user?.sede?.nombre,
       soloAbiertas,
       modoTrabajo,
     })
