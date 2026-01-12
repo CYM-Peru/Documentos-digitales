@@ -123,13 +123,13 @@ export default function SelectOperationPage() {
   const userRole = session?.user?.role || 'USER_L1'
 
   // USER_L1: Solo Planilla de Movilidad y Gastos Reparables
-  // USER_L1_TIENDAS: Solo Planilla de Movilidad y Cajas Chicas
+  // USER_L1_TIENDAS: Planilla de Movilidad, Cajas Chicas y Gastos Reparables
   // USER_L2 y USER_L3: Rendiciones, Cajas chicas, Planillas, Gastos Reparables
   // VERIFICADOR, APROBADOR, STAFF, SUPER_ADMIN, ORG_ADMIN: Todo
   const canSeeRendiciones = !['USER_L1', 'USER_L1_TIENDAS'].includes(userRole)
   const canSeeCajasChicas = !['USER_L1'].includes(userRole) // USER_L1_TIENDAS puede ver cajas chicas
   const canSeePlanillas = true // Todos pueden ver planillas
-  const canSeeGastosReparables = !['USER_L1_TIENDAS'].includes(userRole) // USER_L1_TIENDAS NO puede ver gastos reparables
+  const canSeeGastosReparables = true // Todos pueden ver gastos reparables incluyendo USER_L1_TIENDAS
   // Asociar Planillas ya no se necesita - la asignación es automática al aprobar
   const canSeeAsociarPlanillas = false
   const canSeeAprobacion = ['APROBADOR', 'SUPER_ADMIN'].includes(userRole)

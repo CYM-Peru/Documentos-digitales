@@ -102,14 +102,14 @@ export async function POST(request: NextRequest) {
 
         // Determinar módulos según rol
         // USER_L1 y USER_L3: solo planillas (USER_L3 puede seleccionar destino)
-        // USER_L1_TIENDAS: planillas y cajas chicas
+        // USER_L1_TIENDAS: planillas, cajas chicas y gastos reparables
         // USER_L2: rendiciones, cajas chicas, planillas
         // Otros roles: todo
         let modulosPermitidos: string[]
         if (role === 'USER_L1' || role === 'USER_L3') {
           modulosPermitidos = ['PLANILLAS']
         } else if (role === 'USER_L1_TIENDAS') {
-          modulosPermitidos = ['PLANILLAS', 'CAJAS_CHICAS']
+          modulosPermitidos = ['PLANILLAS', 'CAJAS_CHICAS', 'GASTOS_REPARABLES']
         } else if (role === 'USER_L2') {
           modulosPermitidos = ['PLANILLAS', 'RENDICIONES', 'CAJAS_CHICAS']
         } else {

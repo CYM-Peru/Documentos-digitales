@@ -101,7 +101,7 @@ export async function PATCH(
     // Determinar módulos según rol
     const getModulosPermitidos = (userRole: string) => {
       if (userRole === 'USER_L1') return ['PLANILLAS']
-      if (userRole === 'USER_L1_TIENDAS') return ['PLANILLAS', 'CAJAS_CHICAS']
+      if (userRole === 'USER_L1_TIENDAS') return ['PLANILLAS', 'CAJAS_CHICAS', 'GASTOS_REPARABLES']
       if (userRole === 'USER_L2' || userRole === 'USER_L3') return ['PLANILLAS', 'RENDICIONES', 'CAJAS_CHICAS']
       return ['PLANILLAS', 'RENDICIONES', 'CAJAS_CHICAS']
     }

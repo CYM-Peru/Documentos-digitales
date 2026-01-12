@@ -65,11 +65,14 @@ export default function SaldosPage() {
   const [historialSaldo, setHistorialSaldo] = useState<Saldo | null>(null)
   const [loadingHistorial, setLoadingHistorial] = useState(false)
 
+  // Determinar permisos de edición
+  const canEdit = ['SUPER_ADMIN', 'ORG_ADMIN', 'APROBADOR'].includes(session?.user?.role || '')
+
   useEffect(() => {
     if (status === 'unauthenticated') {
       router.push('/login')
     } else if (status === 'authenticated') {
-      const canAccess = ['SUPER_ADMIN', 'STAFF', 'APROBADOR'].includes(session.user.role)
+      const canAccess = ['SUPER_ADMIN', 'ORG_ADMIN', 'STAFF', 'APROBADOR'].includes(session.user.role)
       if (!canAccess) {
         router.push('/')
       } else {
@@ -385,20 +388,24 @@ export default function SaldosPage() {
                       </td>
                       <td className="px-4 py-3 text-center" onClick={(e) => e.stopPropagation()}>
                         <div className="flex gap-2 justify-center flex-wrap">
-                          <button
-                            onClick={() => handleOpenAsignacionModal(saldo, 'RECARGAR')}
-                            className="px-3 py-1.5 bg-green-50 text-green-600 rounded-lg text-sm font-semibold hover:bg-green-100 transition-colors"
-                            title="Recargar saldo"
-                          >
-                            Recargar
-                          </button>
-                          <button
-                            onClick={() => handleOpenAsignacionModal(saldo, 'AJUSTAR')}
-                            className="px-3 py-1.5 bg-amber-50 text-amber-600 rounded-lg text-sm font-semibold hover:bg-amber-100 transition-colors"
-                            title="Ajustar saldo"
-                          >
-                            Ajustar
-                          </button>
+                          {canEdit && (
+                            <>
+                              <button
+                                onClick={() => handleOpenAsignacionModal(saldo, 'RECARGAR')}
+                                className="px-3 py-1.5 bg-green-50 text-green-600 rounded-lg text-sm font-semibold hover:bg-green-100 transition-colors"
+                                title="Recargar saldo"
+                              >
+                                Recargar
+                              </button>
+                              <button
+                                onClick={() => handleOpenAsignacionModal(saldo, 'AJUSTAR')}
+                                className="px-3 py-1.5 bg-amber-50 text-amber-600 rounded-lg text-sm font-semibold hover:bg-amber-100 transition-colors"
+                                title="Ajustar saldo"
+                              >
+                                Ajustar
+                              </button>
+                            </>
+                          )}
                           <button
                             onClick={() => handleVerHistorial(saldo)}
                             className="px-3 py-1.5 bg-blue-50 text-blue-600 rounded-lg text-sm font-semibold hover:bg-blue-100 transition-colors"
