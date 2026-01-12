@@ -151,6 +151,21 @@ export default function HomePage() {
   const [saldosFiltroSede, setSaldosFiltroSede] = useState<'todas' | 'lima' | 'provincia'>('todas')
   const [saldosSortColumn, setSaldosSortColumn] = useState<string>('nombreTienda')
   const [saldosSortDirection, setSaldosSortDirection] = useState<'asc' | 'desc'>('asc')
+  // Estados para modales de saldos
+  const [showSaldoModal, setShowSaldoModal] = useState(false)
+  const [saldoModalMode, setSaldoModalMode] = useState<'ASIGNAR' | 'RECARGAR' | 'AJUSTAR'>('ASIGNAR')
+  const [selectedSaldo, setSelectedSaldo] = useState<any | null>(null)
+  const [saldoModalMonto, setSaldoModalMonto] = useState('')
+  const [saldoModalDescripcion, setSaldoModalDescripcion] = useState('')
+  const [savingSaldo, setSavingSaldo] = useState(false)
+  const [showHistorialModal, setShowHistorialModal] = useState(false)
+  const [historialSaldo, setHistorialSaldo] = useState<any | null>(null)
+  const [loadingHistorial, setLoadingHistorial] = useState(false)
+  // Modal para ver documentos de una tienda
+  const [showDocumentosTiendaModal, setShowDocumentosTiendaModal] = useState(false)
+  const [documentosTienda, setDocumentosTienda] = useState<any[]>([])
+  const [loadingDocumentosTienda, setLoadingDocumentosTienda] = useState(false)
+  const [tiendaSeleccionada, setTiendaSeleccionada] = useState<any | null>(null)
 
   // 🆕 Estados para asignación de destino de planilla
   const [assignDestinationType, setAssignDestinationType] = useState<'RENDICION' | 'CAJA_CHICA' | ''>('')
@@ -277,6 +292,115 @@ export default function HomePage() {
       setLoadingSaldos(false)
     }
   }, [])
+
+  // Función para abrir modal de saldo
+  const openSaldoModal = (saldo: any, mode: 'ASIGNAR' | 'RECARGAR' | 'AJUSTAR') => {
+    setSelectedSaldo(saldo)
+    setSaldoModalMode(mode)
+    setSaldoModalMonto('')
+    setSaldoModalDescripcion('')
+    setShowSaldoModal(true)
+  }
+
+  // Función para guardar cambio de saldo
+  const handleSaveSaldo = async () => {
+    if (!selectedSaldo || !saldoModalMonto) return
+
+    const monto = parseFloat(saldoModalMonto)
+    if (isNaN(monto) || monto <= 0) {
+      alert('Por favor ingresa un monto válido mayor a 0')
+      return
+    }
+
+    try {
+      setSavingSaldo(true)
+      const response = await fetch(`/api/saldos/${selectedSaldo.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          accion: saldoModalMode,
+          monto,
+          descripcion: saldoModalDescripcion || `${saldoModalMode === 'ASIGNAR' ? 'Asignación inicial' : saldoModalMode === 'RECARGAR' ? 'Recarga' : 'Ajuste manual'} de S/ ${monto.toFixed(2)}`
+        })
+      })
+
+      const data = await response.json()
+      if (data.success) {
+        alert(`${saldoModalMode === 'ASIGNAR' ? 'Asignación' : saldoModalMode === 'RECARGAR' ? 'Recarga' : 'Ajuste'} realizado exitosamente`)
+        setShowSaldoModal(false)
+        loadSaldos()
+      } else {
+        alert(data.error || 'Error al actualizar saldo')
+      }
+    } catch (error) {
+      console.error('Error guardando saldo:', error)
+      alert('Error al guardar cambios')
+    } finally {
+      setSavingSaldo(false)
+    }
+  }
+
+  // Función para cargar historial de saldo
+  const loadHistorialSaldo = async (saldo: any) => {
+    try {
+      setHistorialSaldo(null)
+      setShowHistorialModal(true)
+      setLoadingHistorial(true)
+
+      const response = await fetch(`/api/saldos/${saldo.id}`)
+      const data = await response.json()
+
+      if (data && data.movimientos) {
+        setHistorialSaldo(data)
+      }
+    } catch (error) {
+      console.error('Error cargando historial:', error)
+    } finally {
+      setLoadingHistorial(false)
+    }
+  }
+
+  // Función para cargar documentos de una tienda
+  const loadDocumentosTienda = async (saldo: any) => {
+    try {
+      setTiendaSeleccionada(saldo)
+      setDocumentosTienda([])
+      setShowDocumentosTiendaModal(true)
+      setLoadingDocumentosTienda(true)
+
+      // Cargar planillas de movilidad de este usuario
+      const [planillasRes, gastosRes] = await Promise.all([
+        fetch(`/api/planillas-movilidad?userId=${saldo.userId}`),
+        fetch(`/api/gastos-reparables?userId=${saldo.userId}`)
+      ])
+
+      const planillasData = await planillasRes.json()
+      const gastosData = await gastosRes.json()
+
+      const documentos: any[] = []
+
+      if (planillasData.planillas && Array.isArray(planillasData.planillas)) {
+        planillasData.planillas.forEach((p: any) => {
+          documentos.push({ ...p, tipo: 'PLANILLA_MOVILIDAD' })
+        })
+      }
+
+      if (gastosData.planillas && Array.isArray(gastosData.planillas)) {
+        gastosData.planillas.forEach((g: any) => {
+          documentos.push({ ...g, tipo: 'GASTO_REPARABLE' })
+        })
+      }
+
+      // Ordenar por fecha más reciente
+      documentos.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+
+      setDocumentosTienda(documentos)
+    } catch (error) {
+      console.error('Error cargando documentos de tienda:', error)
+    } finally {
+      setLoadingDocumentosTienda(false)
+    }
+  }
 
   // Funciones para operaciones en bloque de gastos reparables
   const toggleSelectGasto = (id: string) => {
@@ -2396,16 +2520,21 @@ export default function HomePage() {
                     </select>
                   </div>
 
-                  {/* Filtro por Tienda */}
+                  {/* Filtro por Tienda - Dropdown */}
                   <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1">Buscar Tienda</label>
-                    <input
-                      type="text"
+                    <label className="block text-xs font-semibold text-gray-700 mb-1">Tienda</label>
+                    <select
                       value={saldosFiltroTienda}
                       onChange={(e) => setSaldosFiltroTienda(e.target.value)}
-                      placeholder="Nombre o email..."
                       className="w-full px-3 py-2 bg-white border border-purple-200 rounded-lg text-sm focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
-                    />
+                    >
+                      <option value="">Todas las tiendas</option>
+                      {saldos.map(s => (
+                        <option key={s.id} value={s.nombreTienda || s.user?.email || ''}>
+                          {s.nombreTienda || s.user?.email || 'Sin nombre'}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   {/* Filtro por Sede */}
@@ -2555,11 +2684,10 @@ export default function HomePage() {
                             // Filtro por caja chica
                             if (saldosFiltroCajaChica && s.codLocal !== saldosFiltroCajaChica) return false
 
-                            // Filtro por tienda
+                            // Filtro por tienda (dropdown - match exacto)
                             if (saldosFiltroTienda) {
-                              const searchLower = saldosFiltroTienda.toLowerCase()
-                              const tiendaMatch = s.nombreTienda?.toLowerCase().includes(searchLower)
-                              const emailMatch = s.user?.email?.toLowerCase().includes(searchLower)
+                              const tiendaMatch = s.nombreTienda === saldosFiltroTienda
+                              const emailMatch = s.user?.email === saldosFiltroTienda
                               if (!tiendaMatch && !emailMatch) return false
                             }
 
@@ -2638,27 +2766,47 @@ export default function HomePage() {
                               </td>
                               {['SUPER_ADMIN', 'ORG_ADMIN', 'APROBADOR'].includes(session?.user?.role || '') && (
                                 <td className="px-3 py-2">
-                                  <div className="flex items-center justify-center gap-1">
+                                  <div className="flex items-center justify-center gap-1 flex-wrap">
+                                    {/* Botón Asignar (solo si no tiene monto asignado) */}
+                                    {(saldo.montoAsignado || 0) === 0 && (
+                                      <button
+                                        onClick={() => openSaldoModal(saldo, 'ASIGNAR')}
+                                        className="px-2 py-1 bg-green-100 text-green-700 rounded text-xs hover:bg-green-200 transition-colors font-semibold"
+                                        title="Asignar saldo inicial"
+                                      >
+                                        💵 Asignar
+                                      </button>
+                                    )}
+                                    {/* Botón Recargar (solo si ya tiene monto asignado) */}
+                                    {(saldo.montoAsignado || 0) > 0 && (
+                                      <button
+                                        onClick={() => openSaldoModal(saldo, 'RECARGAR')}
+                                        className="px-2 py-1 bg-blue-100 text-blue-700 rounded text-xs hover:bg-blue-200 transition-colors"
+                                        title="Recargar saldo"
+                                      >
+                                        ⬆️
+                                      </button>
+                                    )}
                                     <button
-                                      onClick={() => alert('Función de recarga en desarrollo')}
-                                      className="px-2 py-1 bg-blue-100 text-blue-700 rounded text-xs hover:bg-blue-200 transition-colors"
-                                      title="Recargar saldo"
-                                    >
-                                      ⬆️
-                                    </button>
-                                    <button
-                                      onClick={() => alert('Función de ajuste en desarrollo')}
+                                      onClick={() => openSaldoModal(saldo, 'AJUSTAR')}
                                       className="px-2 py-1 bg-yellow-100 text-yellow-700 rounded text-xs hover:bg-yellow-200 transition-colors"
-                                      title="Ajustar saldo"
+                                      title="Ajustar saldo manualmente"
                                     >
                                       ⚙️
                                     </button>
                                     <button
-                                      onClick={() => alert('Función de historial en desarrollo')}
+                                      onClick={() => loadHistorialSaldo(saldo)}
                                       className="px-2 py-1 bg-gray-100 text-gray-700 rounded text-xs hover:bg-gray-200 transition-colors"
-                                      title="Ver historial"
+                                      title="Ver historial de movimientos"
                                     >
                                       📋
+                                    </button>
+                                    <button
+                                      onClick={() => loadDocumentosTienda(saldo)}
+                                      className="px-2 py-1 bg-purple-100 text-purple-700 rounded text-xs hover:bg-purple-200 transition-colors"
+                                      title="Ver documentos de esta tienda"
+                                    >
+                                      📄
                                     </button>
                                   </div>
                                 </td>
@@ -5700,6 +5848,268 @@ export default function HomePage() {
                   </pre>
                 </details>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal para operaciones de saldo (Asignar/Recargar/Ajustar) */}
+      {showSaldoModal && selectedSaldo && (
+        <div
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4"
+          onClick={() => setShowSaldoModal(false)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-md w-full shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className={`${saldoModalMode === 'ASIGNAR' ? 'bg-gradient-to-r from-green-600 to-emerald-600' : saldoModalMode === 'RECARGAR' ? 'bg-gradient-to-r from-blue-600 to-indigo-600' : 'bg-gradient-to-r from-yellow-500 to-orange-500'} text-white p-6 rounded-t-2xl`}>
+              <h3 className="font-bold text-xl">
+                {saldoModalMode === 'ASIGNAR' ? '💵 Asignar Saldo Inicial' : saldoModalMode === 'RECARGAR' ? '⬆️ Recargar Saldo' : '⚙️ Ajustar Saldo'}
+              </h3>
+              <p className="text-sm text-white/80">{selectedSaldo.nombreTienda || selectedSaldo.user?.email}</p>
+            </div>
+            <div className="p-6 space-y-4">
+              {/* Info actual */}
+              <div className="bg-gray-50 p-3 rounded-lg">
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-600">Monto Asignado:</span>
+                  <span className="font-semibold text-blue-700">S/ {(selectedSaldo.montoAsignado || 0).toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between text-sm mt-1">
+                  <span className="text-gray-600">Saldo Actual:</span>
+                  <span className="font-bold text-green-700">S/ {(selectedSaldo.saldoActual || 0).toFixed(2)}</span>
+                </div>
+              </div>
+
+              {/* Monto */}
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                  {saldoModalMode === 'ASIGNAR' ? 'Monto a Asignar' : saldoModalMode === 'RECARGAR' ? 'Monto a Recargar' : 'Monto de Ajuste'}
+                </label>
+                <div className="relative">
+                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500 font-semibold">S/</span>
+                  <input
+                    type="number"
+                    value={saldoModalMonto}
+                    onChange={(e) => setSaldoModalMonto(e.target.value)}
+                    placeholder="0.00"
+                    step="0.01"
+                    min="0"
+                    className="w-full pl-12 pr-4 py-3 border-2 border-gray-300 rounded-xl focus:border-purple-500 text-gray-900 bg-white text-lg font-semibold"
+                  />
+                </div>
+              </div>
+
+              {/* Descripción */}
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                  Descripción (opcional)
+                </label>
+                <textarea
+                  value={saldoModalDescripcion}
+                  onChange={(e) => setSaldoModalDescripcion(e.target.value)}
+                  placeholder="Motivo del movimiento..."
+                  rows={2}
+                  className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl focus:border-purple-500 text-gray-900 bg-white"
+                />
+              </div>
+
+              {/* Preview */}
+              {saldoModalMonto && parseFloat(saldoModalMonto) > 0 && (
+                <div className="bg-purple-50 p-3 rounded-lg border border-purple-200">
+                  <p className="text-sm text-gray-700">
+                    <span className="font-semibold">Resultado:</span> El saldo quedará en{' '}
+                    <span className="font-bold text-purple-700">
+                      S/ {(saldoModalMode === 'ASIGNAR'
+                        ? parseFloat(saldoModalMonto)
+                        : (selectedSaldo.saldoActual || 0) + parseFloat(saldoModalMonto)
+                      ).toFixed(2)}
+                    </span>
+                  </p>
+                </div>
+              )}
+
+              <div className="flex gap-3 mt-6">
+                <button
+                  onClick={() => setShowSaldoModal(false)}
+                  className="flex-1 bg-gray-200 text-gray-700 font-semibold py-3 px-4 rounded-xl hover:bg-gray-300 transition-all"
+                >
+                  Cancelar
+                </button>
+                <button
+                  onClick={handleSaveSaldo}
+                  disabled={savingSaldo || !saldoModalMonto || parseFloat(saldoModalMonto) <= 0}
+                  className={`flex-1 ${saldoModalMode === 'ASIGNAR' ? 'bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700' : saldoModalMode === 'RECARGAR' ? 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700' : 'bg-gradient-to-r from-yellow-500 to-orange-500 hover:from-yellow-600 hover:to-orange-600'} text-white font-semibold py-3 px-4 rounded-xl transition-all disabled:opacity-50`}
+                >
+                  {savingSaldo ? 'Guardando...' : saldoModalMode === 'ASIGNAR' ? 'Asignar' : saldoModalMode === 'RECARGAR' ? 'Recargar' : 'Ajustar'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal para historial de movimientos */}
+      {showHistorialModal && (
+        <div
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4"
+          onClick={() => setShowHistorialModal(false)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl max-h-[80vh] overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-gradient-to-r from-gray-700 to-gray-900 text-white p-6 rounded-t-2xl">
+              <h3 className="font-bold text-xl">📋 Historial de Movimientos</h3>
+              {historialSaldo && (
+                <p className="text-sm text-white/80">{historialSaldo.nombreTienda || historialSaldo.user?.email}</p>
+              )}
+            </div>
+            <div className="p-6 overflow-y-auto flex-1">
+              {loadingHistorial ? (
+                <div className="text-center py-8">
+                  <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-gray-600"></div>
+                  <p className="mt-2 text-sm text-gray-600">Cargando historial...</p>
+                </div>
+              ) : historialSaldo?.movimientos?.length > 0 ? (
+                <div className="space-y-3">
+                  {historialSaldo.movimientos.map((mov: any, idx: number) => (
+                    <div key={mov.id || idx} className={`p-3 rounded-lg border ${mov.monto >= 0 ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
+                      <div className="flex justify-between items-start">
+                        <div>
+                          <span className={`text-xs font-semibold px-2 py-1 rounded ${
+                            mov.tipo === 'ASIGNACION_INICIAL' ? 'bg-green-200 text-green-800' :
+                            mov.tipo === 'RECARGA' ? 'bg-blue-200 text-blue-800' :
+                            mov.tipo === 'DESCUENTO_PLANILLA' ? 'bg-red-200 text-red-800' :
+                            'bg-yellow-200 text-yellow-800'
+                          }`}>
+                            {mov.tipo === 'ASIGNACION_INICIAL' ? 'Asignación' :
+                             mov.tipo === 'RECARGA' ? 'Recarga' :
+                             mov.tipo === 'DESCUENTO_PLANILLA' ? 'Descuento' :
+                             mov.tipo === 'AJUSTE_MANUAL' ? 'Ajuste' : mov.tipo}
+                          </span>
+                          <p className="text-sm text-gray-700 mt-2">{mov.descripcion || '-'}</p>
+                        </div>
+                        <div className="text-right">
+                          <p className={`font-bold ${mov.monto >= 0 ? 'text-green-700' : 'text-red-700'}`}>
+                            {mov.monto >= 0 ? '+' : ''}S/ {mov.monto.toFixed(2)}
+                          </p>
+                          <p className="text-xs text-gray-500">
+                            Saldo: S/ {mov.saldoNuevo.toFixed(2)}
+                          </p>
+                        </div>
+                      </div>
+                      <p className="text-xs text-gray-400 mt-2">
+                        {new Date(mov.createdAt).toLocaleString('es-PE')}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-center text-gray-500 py-8">No hay movimientos registrados</p>
+              )}
+            </div>
+            <div className="p-4 border-t">
+              <button
+                onClick={() => setShowHistorialModal(false)}
+                className="w-full bg-gray-200 text-gray-700 font-semibold py-3 px-4 rounded-xl hover:bg-gray-300 transition-all"
+              >
+                Cerrar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal para ver documentos de tienda */}
+      {showDocumentosTiendaModal && tiendaSeleccionada && (
+        <div
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4"
+          onClick={() => setShowDocumentosTiendaModal(false)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-4xl w-full shadow-2xl max-h-[85vh] overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-gradient-to-r from-purple-600 to-indigo-600 text-white p-6 rounded-t-2xl">
+              <h3 className="font-bold text-xl">📄 Documentos de {tiendaSeleccionada.nombreTienda}</h3>
+              <p className="text-sm text-white/80">Planillas y gastos reparables de esta tienda</p>
+            </div>
+            <div className="p-6 overflow-y-auto flex-1">
+              {loadingDocumentosTienda ? (
+                <div className="text-center py-8">
+                  <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-purple-600"></div>
+                  <p className="mt-2 text-sm text-gray-600">Cargando documentos...</p>
+                </div>
+              ) : documentosTienda.length > 0 ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="bg-purple-100 border-b-2 border-purple-300">
+                        <th className="px-3 py-2 text-left font-semibold text-gray-700">Tipo</th>
+                        <th className="px-3 py-2 text-left font-semibold text-gray-700">N° Planilla</th>
+                        <th className="px-3 py-2 text-left font-semibold text-gray-700">Estado</th>
+                        <th className="px-3 py-2 text-right font-semibold text-gray-700">Total</th>
+                        <th className="px-3 py-2 text-left font-semibold text-gray-700">Destino</th>
+                        <th className="px-3 py-2 text-left font-semibold text-gray-700">Fecha</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {documentosTienda.map((doc, idx) => (
+                        <tr key={doc.id || idx} className="border-b border-purple-100 hover:bg-purple-50">
+                          <td className="px-3 py-2">
+                            <span className={`px-2 py-1 rounded-full text-xs font-semibold ${
+                              doc.tipo === 'PLANILLA_MOVILIDAD' ? 'bg-blue-100 text-blue-800' : 'bg-orange-100 text-orange-800'
+                            }`}>
+                              {doc.tipo === 'PLANILLA_MOVILIDAD' ? 'Movilidad' : 'Reparable'}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2 font-mono text-sm">{doc.nroPlanilla || '-'}</td>
+                          <td className="px-3 py-2">
+                            <span className={`px-2 py-1 rounded-full text-xs font-semibold ${
+                              doc.estadoAprobacion === 'APROBADA' ? 'bg-green-100 text-green-800' :
+                              doc.estadoAprobacion === 'RECHAZADA' ? 'bg-red-100 text-red-800' :
+                              'bg-yellow-100 text-yellow-800'
+                            }`}>
+                              {doc.estadoAprobacion === 'PENDIENTE_APROBACION' ? 'Pendiente' : doc.estadoAprobacion || 'Pendiente'}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2 text-right font-semibold">S/ {(doc.totalGeneral || 0).toFixed(2)}</td>
+                          <td className="px-3 py-2 text-sm text-gray-600">
+                            {doc.tipoOperacion === 'RENDICION' ? `Rend. ${doc.nroRendicion}` :
+                             doc.tipoOperacion === 'CAJA_CHICA' ? `CC ${doc.nroCajaChica}` : '-'}
+                          </td>
+                          <td className="px-3 py-2 text-sm text-gray-600">
+                            {doc.fechaEmision ? new Date(doc.fechaEmision).toLocaleDateString('es-PE') :
+                             doc.createdAt ? new Date(doc.createdAt).toLocaleDateString('es-PE') : '-'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="text-center py-12">
+                  <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <span className="text-3xl">📄</span>
+                  </div>
+                  <p className="text-gray-500">Esta tienda no tiene documentos registrados</p>
+                </div>
+              )}
+            </div>
+            <div className="p-4 border-t bg-gray-50">
+              <div className="flex justify-between items-center">
+                <p className="text-sm text-gray-600">
+                  {documentosTienda.length} documento(s) encontrado(s)
+                </p>
+                <button
+                  onClick={() => setShowDocumentosTiendaModal(false)}
+                  className="bg-gray-200 text-gray-700 font-semibold py-2 px-6 rounded-xl hover:bg-gray-300 transition-all"
+                >
+                  Cerrar
+                </button>
+              </div>
             </div>
           </div>
         </div>
