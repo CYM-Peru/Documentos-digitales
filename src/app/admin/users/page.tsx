@@ -454,6 +454,7 @@ export default function UsersPage() {
                           user.role === 'STAFF' ? 'bg-teal-100 text-teal-700' :
                           user.role === 'USER_L3' ? 'bg-pink-100 text-pink-700' :
                           user.role === 'USER_L2' ? 'bg-cyan-100 text-cyan-700' :
+                          user.role === 'USER_L1_TIENDAS' ? 'bg-orange-100 text-orange-700' :
                           'bg-blue-100 text-blue-700'
                         }`}>
                           {user.role === 'ORG_ADMIN' ? 'Admin' :
@@ -463,6 +464,7 @@ export default function UsersPage() {
                            user.role === 'STAFF' ? 'Staff' :
                            user.role === 'USER_L3' ? 'Asesor L3' :
                            user.role === 'USER_L2' ? 'Usuario L2' :
+                           user.role === 'USER_L1_TIENDAS' ? 'Usuario L1 Tiendas' :
                            'Usuario L1'}
                         </span>
                       </td>
@@ -539,6 +541,7 @@ export default function UsersPage() {
                     className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-gray-900 bg-white"
                   >
                     <option value="USER_L1">Usuario L1 (solo Planillas)</option>
+                    <option value="USER_L1_TIENDAS">Usuario L1 Tiendas (Planillas + Cajas)</option>
                     <option value="USER_L2">Usuario L2 (Rendiciones + Cajas)</option>
                     <option value="USER_L3">Asesor L3 (Planillas con destino)</option>
                     <option value="VERIFICADOR">Verificador (Asociar planillas)</option>
@@ -678,6 +681,7 @@ export default function UsersPage() {
                     className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-gray-900 bg-white"
                   >
                     <option value="USER_L1">Usuario L1 (solo Planillas)</option>
+                    <option value="USER_L1_TIENDAS">Usuario L1 Tiendas (Planillas + Cajas)</option>
                     <option value="USER_L2">Usuario L2 (Rendiciones + Cajas)</option>
                     <option value="USER_L3">Asesor L3 (Planillas con destino)</option>
                     <option value="VERIFICADOR">Verificador (Asociar planillas)</option>
@@ -785,6 +789,7 @@ export default function UsersPage() {
                     className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-gray-900 bg-white"
                   >
                     <option value="USER_L1">Usuario L1 (solo Planillas)</option>
+                    <option value="USER_L1_TIENDAS">Usuario L1 Tiendas (Planillas + Cajas)</option>
                     <option value="USER_L2">Usuario L2 (Rendiciones + Cajas)</option>
                     <option value="USER_L3">Asesor L3 (Planillas con destino)</option>
                     <option value="VERIFICADOR">Verificador (Asociar planillas)</option>

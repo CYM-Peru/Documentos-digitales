@@ -45,7 +45,7 @@ export async function POST(request: NextRequest) {
       skipped: 0,
     }
 
-    const validRoles = ['USER_L1', 'USER_L2', 'USER_L3', 'VERIFICADOR', 'APROBADOR', 'STAFF', 'ORG_ADMIN']
+    const validRoles = ['USER_L1', 'USER_L1_TIENDAS', 'USER_L2', 'USER_L3', 'VERIFICADOR', 'APROBADOR', 'STAFF', 'ORG_ADMIN']
     const defaultPassword = 'Azaleia2025'
 
     for (const csvUser of users) {
@@ -78,10 +78,11 @@ export async function POST(request: NextRequest) {
         }
 
         // Determinar rol
-        let role: 'USER_L1' | 'USER_L2' | 'USER_L3' | 'VERIFICADOR' | 'APROBADOR' | 'STAFF' | 'ORG_ADMIN' = 'USER_L1'
+        let role: 'USER_L1' | 'USER_L1_TIENDAS' | 'USER_L2' | 'USER_L3' | 'VERIFICADOR' | 'APROBADOR' | 'STAFF' | 'ORG_ADMIN' = 'USER_L1'
         if (csvUser.rol) {
           const rolUpper = csvUser.rol.toUpperCase().trim()
-          if (rolUpper === 'USER_L2' || rolUpper === 'L2') role = 'USER_L2'
+          if (rolUpper === 'USER_L1_TIENDAS' || rolUpper === 'L1_TIENDAS') role = 'USER_L1_TIENDAS'
+          else if (rolUpper === 'USER_L2' || rolUpper === 'L2') role = 'USER_L2'
           else if (rolUpper === 'USER_L3' || rolUpper === 'L3' || rolUpper === 'ASESOR_L3') role = 'USER_L3'
           else if (rolUpper === 'VERIFICADOR') role = 'VERIFICADOR'
           else if (rolUpper === 'APROBADOR') role = 'APROBADOR'
@@ -97,11 +98,14 @@ export async function POST(request: NextRequest) {
 
         // Determinar módulos según rol
         // USER_L1 y USER_L3: solo planillas (USER_L3 puede seleccionar destino)
+        // USER_L1_TIENDAS: planillas y cajas chicas
         // USER_L2: rendiciones, cajas chicas, planillas
         // Otros roles: todo
         let modulosPermitidos: string[]
         if (role === 'USER_L1' || role === 'USER_L3') {
           modulosPermitidos = ['PLANILLAS']
+        } else if (role === 'USER_L1_TIENDAS') {
+          modulosPermitidos = ['PLANILLAS', 'CAJAS_CHICAS']
         } else {
           modulosPermitidos = ['PLANILLAS', 'RENDICIONES', 'CAJAS_CHICAS']
         }

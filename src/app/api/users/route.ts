@@ -104,10 +104,12 @@ export async function POST(request: NextRequest) {
 
     // Determinar módulos según rol
     // USER_L1: solo planillas
+    // USER_L1_TIENDAS: planillas y cajas chicas
     // USER_L2 y USER_L3: rendiciones, cajas chicas, planillas
     // Otros roles: todo
     const getModulosPermitidos = (userRole: string) => {
       if (userRole === 'USER_L1') return ['PLANILLAS']
+      if (userRole === 'USER_L1_TIENDAS') return ['PLANILLAS', 'CAJAS_CHICAS']
       if (userRole === 'USER_L2' || userRole === 'USER_L3') return ['PLANILLAS', 'RENDICIONES', 'CAJAS_CHICAS']
       return ['PLANILLAS', 'RENDICIONES', 'CAJAS_CHICAS']
     }
@@ -167,7 +169,7 @@ export async function PATCH(request: NextRequest) {
     }
 
     // Validate role
-    const validRoles = ['USER_L1', 'USER_L2', 'USER_L3', 'VERIFICADOR', 'APROBADOR', 'STAFF', 'ORG_ADMIN', 'SUPER_ADMIN']
+    const validRoles = ['USER_L1', 'USER_L1_TIENDAS', 'USER_L2', 'USER_L3', 'VERIFICADOR', 'APROBADOR', 'STAFF', 'ORG_ADMIN', 'SUPER_ADMIN']
     if (!validRoles.includes(role)) {
       return NextResponse.json(
         { error: 'Invalid role' },

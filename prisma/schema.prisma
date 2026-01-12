@@ -16,12 +16,13 @@ datasource db {
 enum UserRole {
   SUPER_ADMIN
   ORG_ADMIN
-  USER_L1      // Usuario básico: solo planillas movilidad y gastos reparables
-  USER_L2      // Usuario intermedio: rendiciones, cajas chicas, planillas
-  USER_L3      // Asesor L3: planillas con selección de destino (rendición o caja chica)
-  VERIFICADOR  // Asocia planillas aprobadas a caja chica (filtrado por CodLocal)
-  APROBADOR    // Aprueba planillas (Amanda Arroyo)
-  STAFF        // Ve todo pero no aprueba
+  USER_L1         // Usuario básico: solo planillas movilidad y gastos reparables
+  USER_L1_TIENDAS // Usuario tiendas: planillas movilidad + caja chica con saldo asignado
+  USER_L2         // Usuario intermedio: rendiciones, cajas chicas, planillas
+  USER_L3         // Asesor L3: planillas con selección de destino (rendición o caja chica)
+  VERIFICADOR     // Asocia planillas aprobadas a caja chica (filtrado por CodLocal)
+  APROBADOR       // Aprueba planillas (Amanda Arroyo, Nathalia Benites)
+  STAFF           // Ve todo pero no aprueba
 
   @@schema("invoice_system")
 }
@@ -118,6 +119,7 @@ model User {
   planillasAprobadas MovilidadPlanilla[] @relation("AprobadorPlanillas")
   gastosReparablesCreados GastoReparablePlanilla[]
   gastosReparablesAprobados GastoReparablePlanilla[] @relation("AprobadorGastosReparables")
+  saldoCajaChica SaldoCajaChica? // Saldo asignado para usuarios de tiendas
 
   @@index([organizationId])
   @@index([sedeId])
@@ -603,5 +605,76 @@ model PasswordResetToken {
   @@index([userId])
   @@index([expiresAt])
   @@map("password_reset_tokens")
+  @@schema("invoice_system")
+}
+
+// ========== SALDO CAJA CHICA TIENDAS ==========
+
+model SaldoCajaChica {
+  id              String   @id @default(cuid())
+  userId          String   @unique // Relación 1:1 con usuario de tienda
+
+  // Montos
+  montoAsignado   Float    @default(0) // Monto inicial asignado a la tienda
+  saldoActual     Float    @default(0) // Saldo disponible (se descuenta al aprobar)
+
+  // Información de tienda
+  nombreTienda    String?  // Nombre de la tienda para fácil identificación
+  codLocal        String?  // CodLocal de SQL Server
+
+  // Auditoría
+  asignadoPorId   String?  // Usuario que asignó el monto
+  fechaAsignacion DateTime @default(now())
+  ultimaActualizacion DateTime @updatedAt
+
+  // Estado
+  activo          Boolean  @default(true)
+
+  // Relaciones
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movimientos     MovimientoSaldo[]
+
+  @@index([userId])
+  @@index([activo])
+  @@map("saldo_caja_chica")
+  @@schema("invoice_system")
+}
+
+model MovimientoSaldo {
+  id              String   @id @default(cuid())
+  saldoId         String   // Relación con SaldoCajaChica
+
+  // Tipo de movimiento
+  tipo            TipoMovimientoSaldo
+  monto           Float    // Monto del movimiento (positivo=ingreso, negativo=egreso)
+  saldoAnterior   Float    // Saldo antes del movimiento
+  saldoNuevo      Float    // Saldo después del movimiento
+
+  // Referencia al documento (planilla aprobada)
+  referenciaId    String?  // ID de la planilla de movilidad
+  referenciaTipo  String?  // "PLANILLA_MOVILIDAD" o "FACTURA"
+  descripcion     String?  // Descripción del movimiento
+
+  // Auditoría
+  realizadoPorId  String?  // Usuario que realizó el movimiento (aprobador)
+  createdAt       DateTime @default(now())
+
+  // Relaciones
+  saldo           SaldoCajaChica @relation(fields: [saldoId], references: [id], onDelete: Cascade)
+
+  @@index([saldoId])
+  @@index([createdAt])
+  @@index([referenciaId])
+  @@map("movimientos_saldo")
+  @@schema("invoice_system")
+}
+
+enum TipoMovimientoSaldo {
+  ASIGNACION_INICIAL  // Cuando se asigna el monto inicial
+  RECARGA             // Cuando se recarga saldo
+  DESCUENTO_PLANILLA  // Cuando se aprueba una planilla de movilidad
+  DESCUENTO_FACTURA   // Cuando se aprueba una factura/documento
+  AJUSTE_MANUAL       // Ajuste manual por administrador
+
   @@schema("invoice_system")
 }

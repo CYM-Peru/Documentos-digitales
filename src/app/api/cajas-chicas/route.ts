@@ -54,6 +54,7 @@ export async function GET(request: NextRequest) {
 
     // Verificar si el usuario puede ver TODAS las cajas chicas
     // STAFF, SUPER_ADMIN, VERIFICADOR y APROBADOR ven todas, los demás solo las suyas
+    // USER_L1_TIENDAS solo ve sus propias cajas chicas
     const canViewAll = ['SUPER_ADMIN', 'STAFF', 'VERIFICADOR', 'APROBADOR'].includes(session.user.role)
 
     // Obtener el username del usuario desde la base de datos

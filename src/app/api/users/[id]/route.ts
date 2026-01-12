@@ -26,7 +26,7 @@ export async function PATCH(
     }
 
     // Validate role
-    const validRoles = ['USER_L1', 'USER_L2', 'USER_L3', 'VERIFICADOR', 'APROBADOR', 'STAFF', 'ORG_ADMIN', 'SUPER_ADMIN']
+    const validRoles = ['USER_L1', 'USER_L1_TIENDAS', 'USER_L2', 'USER_L3', 'VERIFICADOR', 'APROBADOR', 'STAFF', 'ORG_ADMIN', 'SUPER_ADMIN']
     if (!validRoles.includes(role)) {
       return NextResponse.json(
         { error: 'Invalid role' },
@@ -101,6 +101,7 @@ export async function PATCH(
     // Determinar módulos según rol
     const getModulosPermitidos = (userRole: string) => {
       if (userRole === 'USER_L1') return ['PLANILLAS']
+      if (userRole === 'USER_L1_TIENDAS') return ['PLANILLAS', 'CAJAS_CHICAS']
       if (userRole === 'USER_L2' || userRole === 'USER_L3') return ['PLANILLAS', 'RENDICIONES', 'CAJAS_CHICAS']
       return ['PLANILLAS', 'RENDICIONES', 'CAJAS_CHICAS']
     }

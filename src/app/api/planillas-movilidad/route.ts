@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
 
     // 🆕 Determinar qué planillas mostrar según el rol
     // SUPER_ADMIN, VERIFICADOR, STAFF, ORG_ADMIN, ADMIN y APROBADOR ven TODAS las planillas de la organización
-    // USER_L1 y USER_L2 solo ven sus propias planillas
+    // USER_L1, USER_L1_TIENDAS y USER_L2 solo ven sus propias planillas
     const canViewAll = ['SUPER_ADMIN', 'VERIFICADOR', 'STAFF', 'ORG_ADMIN', 'ADMIN', 'APROBADOR'].includes(session.user.role)
 
     const whereClause: any = {
