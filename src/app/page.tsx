@@ -6044,6 +6044,7 @@ export default function HomePage() {
                 </div>
               ) : documentosTienda.length > 0 ? (
                 <div className="overflow-x-auto">
+                  <p className="text-xs text-gray-500 mb-2 italic">Haz clic en un documento para ver el detalle completo</p>
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="bg-purple-100 border-b-2 border-purple-300">
@@ -6053,11 +6054,32 @@ export default function HomePage() {
                         <th className="px-3 py-2 text-right font-semibold text-gray-700">Total</th>
                         <th className="px-3 py-2 text-left font-semibold text-gray-700">Destino</th>
                         <th className="px-3 py-2 text-left font-semibold text-gray-700">Fecha</th>
+                        <th className="px-3 py-2 text-center font-semibold text-gray-700">Ver</th>
                       </tr>
                     </thead>
                     <tbody>
                       {documentosTienda.map((doc, idx) => (
-                        <tr key={doc.id || idx} className="border-b border-purple-100 hover:bg-purple-50">
+                        <tr
+                          key={doc.id || idx}
+                          className="border-b border-purple-100 hover:bg-purple-100 cursor-pointer transition-colors"
+                          onClick={async () => {
+                            try {
+                              // Cargar el documento completo con todos sus datos
+                              const endpoint = doc.tipo === 'PLANILLA_MOVILIDAD'
+                                ? `/api/planillas-movilidad/${doc.id}`
+                                : `/api/gastos-reparables/${doc.id}`
+                              const response = await fetch(endpoint)
+                              const data = await response.json()
+                              if (data.success || data.planilla) {
+                                setSelectedPlanilla(data.planilla || data)
+                                setSelectedPlanillaType(doc.tipo === 'PLANILLA_MOVILIDAD' ? 'MOVILIDAD' : 'GASTO_REPARABLE')
+                                setShowPlanillaDetailModal(true)
+                              }
+                            } catch (error) {
+                              console.error('Error cargando detalle:', error)
+                            }
+                          }}
+                        >
                           <td className="px-3 py-2">
                             <span className={`px-2 py-1 rounded-full text-xs font-semibold ${
                               doc.tipo === 'PLANILLA_MOVILIDAD' ? 'bg-blue-100 text-blue-800' : 'bg-orange-100 text-orange-800'
@@ -6065,7 +6087,7 @@ export default function HomePage() {
                               {doc.tipo === 'PLANILLA_MOVILIDAD' ? 'Movilidad' : 'Reparable'}
                             </span>
                           </td>
-                          <td className="px-3 py-2 font-mono text-sm">{doc.nroPlanilla || '-'}</td>
+                          <td className="px-3 py-2 font-mono text-sm font-semibold text-purple-700">{doc.nroPlanilla || '-'}</td>
                           <td className="px-3 py-2">
                             <span className={`px-2 py-1 rounded-full text-xs font-semibold ${
                               doc.estadoAprobacion === 'APROBADA' ? 'bg-green-100 text-green-800' :
@@ -6083,6 +6105,9 @@ export default function HomePage() {
                           <td className="px-3 py-2 text-sm text-gray-600">
                             {doc.fechaEmision ? new Date(doc.fechaEmision).toLocaleDateString('es-PE') :
                              doc.createdAt ? new Date(doc.createdAt).toLocaleDateString('es-PE') : '-'}
+                          </td>
+                          <td className="px-3 py-2 text-center">
+                            <span className="text-purple-600 hover:text-purple-800">👁️</span>
                           </td>
                         </tr>
                       ))}

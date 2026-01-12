@@ -7,6 +7,7 @@ import { PlanillaEmailService } from '@/services/planilla-email'
 
 /**
  * GET /api/planillas-movilidad - Obtiene las planillas de movilidad del usuario
+ * Soporta filtro por userId para ver documentos de una tienda específica
  */
 export async function GET(request: NextRequest) {
   try {
@@ -15,6 +16,10 @@ export async function GET(request: NextRequest) {
     if (!session || !session.user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
+
+    // Obtener parámetros de filtro
+    const { searchParams } = new URL(request.url)
+    const filterUserId = searchParams.get('userId')
 
     // 🆕 Determinar qué planillas mostrar según el rol
     // SUPER_ADMIN, VERIFICADOR, STAFF, ORG_ADMIN, ADMIN y APROBADOR ven TODAS las planillas de la organización
@@ -25,8 +30,11 @@ export async function GET(request: NextRequest) {
       organizationId: session.user.organizationId,
     }
 
-    // Si NO puede ver todas, filtrar solo sus planillas
-    if (!canViewAll) {
+    // Si se pasa un userId específico Y el usuario puede ver todas, filtrar por ese userId
+    if (filterUserId && canViewAll) {
+      whereClause.userId = filterUserId
+    } else if (!canViewAll) {
+      // Si NO puede ver todas, filtrar solo sus planillas
       whereClause.userId = session.user.id
     }
 
