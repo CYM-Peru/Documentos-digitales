@@ -2511,11 +2511,11 @@ export default function HomePage() {
                     <select
                       value={saldosFiltroCajaChica}
                       onChange={(e) => setSaldosFiltroCajaChica(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-purple-200 rounded-lg text-sm focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
+                      className="w-full px-3 py-2 bg-white border border-purple-200 rounded-lg text-sm text-gray-900 focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
                     >
-                      <option value="">Todas las cajas</option>
+                      <option value="" className="text-gray-900 bg-white">Todas las cajas</option>
                       {Array.from(new Set(rendiciones.map(r => String(r.NroRend)))).sort().map(nro => (
-                        <option key={nro} value={nro}>Caja N° {nro}</option>
+                        <option key={nro} value={nro} className="text-gray-900 bg-white">Caja N° {nro}</option>
                       ))}
                     </select>
                   </div>
@@ -2526,11 +2526,11 @@ export default function HomePage() {
                     <select
                       value={saldosFiltroTienda}
                       onChange={(e) => setSaldosFiltroTienda(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-purple-200 rounded-lg text-sm focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
+                      className="w-full px-3 py-2 bg-white border border-purple-200 rounded-lg text-sm text-gray-900 focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
                     >
-                      <option value="">Todas las tiendas</option>
+                      <option value="" className="text-gray-900 bg-white">Todas las tiendas</option>
                       {saldos.map(s => (
-                        <option key={s.id} value={s.nombreTienda || s.user?.email || ''}>
+                        <option key={s.id} value={s.nombreTienda || s.user?.email || ''} className="text-gray-900 bg-white">
                           {s.nombreTienda || s.user?.email || 'Sin nombre'}
                         </option>
                       ))}
@@ -2543,11 +2543,11 @@ export default function HomePage() {
                     <select
                       value={saldosFiltroSede}
                       onChange={(e) => setSaldosFiltroSede(e.target.value as 'todas' | 'lima' | 'provincia')}
-                      className="w-full px-3 py-2 bg-white border border-purple-200 rounded-lg text-sm focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
+                      className="w-full px-3 py-2 bg-white border border-purple-200 rounded-lg text-sm text-gray-900 focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
                     >
-                      <option value="todas">Todas las Sedes</option>
-                      <option value="lima">Tiendas Lima</option>
-                      <option value="provincia">Tiendas Provincia</option>
+                      <option value="todas" className="text-gray-900 bg-white">Todas las Sedes</option>
+                      <option value="lima" className="text-gray-900 bg-white">Tiendas Lima</option>
+                      <option value="provincia" className="text-gray-900 bg-white">Tiendas Provincia</option>
                     </select>
                   </div>
                 </div>
