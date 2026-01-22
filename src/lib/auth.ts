@@ -79,7 +79,8 @@ export const authOptions: NextAuthOptions = {
   },
   session: {
     strategy: 'jwt',
-    maxAge: 30 * 24 * 60 * 60, // 30 days
+    maxAge: 24 * 60 * 60, // 1 día (seguridad: reducido de 30 días)
+    updateAge: 60 * 60, // Refrescar token cada hora si hay actividad
   },
   secret: process.env.NEXTAUTH_SECRET,
 }

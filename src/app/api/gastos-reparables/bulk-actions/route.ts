@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { validateOrigin, CSRF_ERROR_RESPONSE } from '@/lib/csrf'
+import { rateLimitMiddleware, RATE_LIMIT_CONFIGS } from '@/lib/rate-limit'
 
 type BulkAction = 'APROBAR' | 'RECHAZAR' | 'DELETE'
 
@@ -11,8 +13,16 @@ interface BulkActionRequest {
   comentarios?: string
 }
 
+// Límite máximo de items por operación bulk
+const MAX_BULK_SIZE = 100
+
 export async function POST(request: NextRequest) {
   try {
+    // Validación CSRF
+    if (!validateOrigin(request)) {
+      return NextResponse.json(CSRF_ERROR_RESPONSE, { status: 403 })
+    }
+
     const session = await getServerSession(authOptions)
 
     if (!session || !session.user) {
@@ -28,12 +38,24 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    // Rate limiting para operaciones bulk
+    const rateLimitResponse = rateLimitMiddleware(request, RATE_LIMIT_CONFIGS.bulkActions, session.user.id)
+    if (rateLimitResponse) return rateLimitResponse
+
     const body: BulkActionRequest = await request.json()
     const { planillaIds, action, comentarios } = body
 
     if (!planillaIds || !Array.isArray(planillaIds) || planillaIds.length === 0) {
       return NextResponse.json(
         { error: 'Se requiere al menos una planilla' },
+        { status: 400 }
+      )
+    }
+
+    // Límite de seguridad para operaciones bulk (previene DoS)
+    if (planillaIds.length > MAX_BULK_SIZE) {
+      return NextResponse.json(
+        { error: `Máximo ${MAX_BULK_SIZE} planillas por operación` },
         { status: 400 }
       )
     }

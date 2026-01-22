@@ -14,6 +14,58 @@ import { writeFile, mkdir } from 'fs/promises'
 import { join } from 'path'
 import { existsSync } from 'fs'
 import sharp from 'sharp'
+import { rateLimitMiddleware, RATE_LIMIT_CONFIGS } from '@/lib/rate-limit'
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// 🔒 CONFIGURACIÓN DE SEGURIDAD PARA UPLOADS
+// ═══════════════════════════════════════════════════════════════════════════════
+const MAX_FILE_SIZE = 10 * 1024 * 1024 // 10MB máximo
+
+// MIME types permitidos
+const ALLOWED_MIME_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/gif',
+  'image/webp',
+  'image/heic',
+  'image/heif',
+  'application/pdf',
+]
+
+// Magic bytes para validación de tipo de archivo real
+const MAGIC_BYTES: Record<string, number[][]> = {
+  'image/jpeg': [[0xFF, 0xD8, 0xFF]],
+  'image/png': [[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]],
+  'image/gif': [[0x47, 0x49, 0x46, 0x38, 0x37, 0x61], [0x47, 0x49, 0x46, 0x38, 0x39, 0x61]], // GIF87a, GIF89a
+  'image/webp': [[0x52, 0x49, 0x46, 0x46]], // RIFF (WebP starts with RIFF)
+  'application/pdf': [[0x25, 0x50, 0x44, 0x46]], // %PDF
+}
+
+/**
+ * Valida que los magic bytes del archivo coincidan con el MIME type declarado
+ */
+function validateMagicBytes(buffer: Buffer, mimeType: string): boolean {
+  const signatures = MAGIC_BYTES[mimeType]
+
+  // HEIC/HEIF tienen firmas complejas, permitir si el MIME type es correcto
+  if (mimeType === 'image/heic' || mimeType === 'image/heif') {
+    // HEIC usa el formato ISO base media (ftyp box)
+    // Verificar si contiene 'ftyp' en los primeros bytes
+    const header = buffer.slice(0, 12).toString('ascii')
+    return header.includes('ftyp')
+  }
+
+  if (!signatures) {
+    // Si no tenemos firma definida, rechazar por seguridad
+    return false
+  }
+
+  // Verificar si alguna firma coincide
+  return signatures.some(signature => {
+    if (buffer.length < signature.length) return false
+    return signature.every((byte, index) => buffer[index] === byte)
+  })
+}
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // 📋 MAPA DE NORMALIZACIÓN DE TIPOS DE DOCUMENTO
@@ -56,6 +108,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
+    // Rate limiting por usuario
+    const rateLimitResponse = rateLimitMiddleware(request, RATE_LIMIT_CONFIGS.upload, session.user.id)
+    if (rateLimitResponse) return rateLimitResponse
+
     const formData = await request.formData()
     const file = formData.get('file') as File
     const nroRendicion = formData.get('nroRendicion') as string | null
@@ -63,6 +119,39 @@ export async function POST(request: NextRequest) {
 
     if (!file) {
       return NextResponse.json({ error: 'No file provided' }, { status: 400 })
+    }
+
+    // ═══════════════════════════════════════════════════════════════════
+    // 🔒 VALIDACIONES DE SEGURIDAD DEL ARCHIVO
+    // ═══════════════════════════════════════════════════════════════════
+
+    // 1️⃣ Validar tamaño máximo
+    if (file.size > MAX_FILE_SIZE) {
+      return NextResponse.json(
+        { error: `El archivo excede el tamaño máximo permitido (${MAX_FILE_SIZE / 1024 / 1024}MB)` },
+        { status: 400 }
+      )
+    }
+
+    // 2️⃣ Validar MIME type
+    if (!ALLOWED_MIME_TYPES.includes(file.type)) {
+      console.warn(`⚠️ Upload rechazado - MIME type no permitido: ${file.type}`)
+      return NextResponse.json(
+        { error: 'Tipo de archivo no permitido. Solo se aceptan imágenes (JPEG, PNG, GIF, WebP, HEIC) y PDF.' },
+        { status: 400 }
+      )
+    }
+
+    // 3️⃣ Validar magic bytes (contenido real del archivo)
+    const fileBytes = await file.arrayBuffer()
+    const fileBuffer = Buffer.from(fileBytes)
+
+    if (!validateMagicBytes(fileBuffer, file.type)) {
+      console.warn(`⚠️ Upload rechazado - Magic bytes no coinciden con MIME type: ${file.type}`)
+      return NextResponse.json(
+        { error: 'El contenido del archivo no coincide con su tipo declarado.' },
+        { status: 400 }
+      )
     }
 
     // Get organization settings
@@ -77,9 +166,8 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Save file with preprocessing
-    const bytes = await file.arrayBuffer()
-    let buffer = Buffer.from(bytes)
+    // Save file with preprocessing (buffer ya creado en validación de magic bytes)
+    let buffer = fileBuffer
 
     // Preprocesamiento y generación de thumbnails
     console.log('Preprocessing image and generating thumbnails...')

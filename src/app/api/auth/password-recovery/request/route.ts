@@ -22,9 +22,14 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { PasswordRecoveryService } from '@/services/password-recovery'
 import { prisma } from '@/lib/prisma'
+import { rateLimitMiddleware, RATE_LIMIT_CONFIGS } from '@/lib/rate-limit'
 
 export async function POST(request: NextRequest) {
   try {
+    // Rate limiting estricto para solicitudes de recuperación (3 por hora por IP)
+    const rateLimitResponse = rateLimitMiddleware(request, RATE_LIMIT_CONFIGS.passwordReset)
+    if (rateLimitResponse) return rateLimitResponse
+
     const body = await request.json()
     const { email } = body
 

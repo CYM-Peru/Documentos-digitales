@@ -6,7 +6,7 @@
  * Body:
  * {
  *   "token": "abc123...",      // Token recibido por email
- *   "newPassword": "miPass123" // Nueva contraseña (mínimo 6 caracteres)
+ *   "newPassword": "MiPassword123" // Nueva contraseña (mínimo 12 chars, mayúscula, minúscula, número)
  * }
  *
  * Response Success:
@@ -25,9 +25,14 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { PasswordRecoveryService } from '@/services/password-recovery'
+import { rateLimitMiddleware, RATE_LIMIT_CONFIGS, getClientIdentifier } from '@/lib/rate-limit'
 
 export async function POST(request: NextRequest) {
   try {
+    // Rate limiting estricto para password reset (3 intentos por hora por IP)
+    const rateLimitResponse = rateLimitMiddleware(request, RATE_LIMIT_CONFIGS.passwordReset)
+    if (rateLimitResponse) return rateLimitResponse
+
     const body = await request.json()
     const { token, newPassword } = body
 
@@ -54,11 +59,13 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    if (newPassword.length < 6) {
+    // Política de contraseña fuerte: mínimo 12 chars, mayúscula, minúscula, número
+    const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{12,}$/
+    if (!passwordRegex.test(newPassword)) {
       return NextResponse.json(
         {
           success: false,
-          message: 'La contraseña debe tener al menos 6 caracteres',
+          message: 'La contraseña debe tener mínimo 12 caracteres, incluir mayúsculas, minúsculas y números',
           error: 'WEAK_PASSWORD'
         },
         { status: 400 }

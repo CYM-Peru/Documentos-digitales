@@ -467,16 +467,19 @@ export class GoogleSheetsService {
         fields: 'id, webViewLink',
       })
 
-      // Make file publicly accessible (optional)
-      if (response.data.id) {
-        await this.drive.permissions.create({
-          fileId: response.data.id,
-          requestBody: {
-            role: 'reader',
-            type: 'anyone',
-          },
-        })
-      }
+      // NOTA DE SEGURIDAD: No compartir archivos públicamente por defecto
+      // Las imágenes se sirven localmente desde /api/uploads/ con autenticación
+      // Si se requiere acceso público a Drive, descomentar y configurar apropiadamente:
+      // if (response.data.id) {
+      //   await this.drive.permissions.create({
+      //     fileId: response.data.id,
+      //     requestBody: {
+      //       role: 'reader',
+      //       type: 'domain',  // Solo usuarios del dominio (requiere Google Workspace)
+      //       domain: 'azaleia.com.pe',  // Configurar según organización
+      //     },
+      //   })
+      // }
 
       return response.data.webViewLink || ''
     } catch (error) {

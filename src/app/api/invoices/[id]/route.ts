@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { SqlServerService } from '@/services/sqlserver'
 import { decrypt } from '@/lib/encryption'
+import { validateOrigin, CSRF_ERROR_RESPONSE } from '@/lib/csrf'
 
 // Función para obtener el servicio de SQL Server
 async function getSqlServerService(): Promise<SqlServerService | null> {
@@ -267,9 +268,24 @@ export async function DELETE(
   { params }: { params: { id: string } }
 ) {
   try {
+    // Validación CSRF
+    if (!validateOrigin(request)) {
+      return NextResponse.json(CSRF_ERROR_RESPONSE, { status: 403 })
+    }
+
     const session = await getServerSession(authOptions)
     if (!session?.user) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
+    }
+
+    // Verificar que pertenece a la organización antes de eliminar
+    const invoice = await prisma.invoice.findUnique({
+      where: { id: params.id },
+      select: { organizationId: true }
+    })
+
+    if (!invoice || invoice.organizationId !== session.user.organizationId) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
     // Eliminar de PostgreSQL
