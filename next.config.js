@@ -22,6 +22,31 @@ const nextConfig = {
   },
   // Security headers
   async headers() {
+    // Content Security Policy - Política de seguridad de contenido
+    const cspDirectives = [
+      "default-src 'self'",
+      // Scripts: self + inline necesario para Next.js + eval para dev
+      process.env.NODE_ENV === 'development'
+        ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
+        : "script-src 'self' 'unsafe-inline'", // Producción más estricto
+      // Estilos: self + inline para Tailwind/estilos dinámicos
+      "style-src 'self' 'unsafe-inline'",
+      // Imágenes: self + data (base64) + blob + dominios permitidos
+      "img-src 'self' data: blob: https://cockpit.azaleia.com.pe https://*.googleapis.com",
+      // Fonts: self + data + Google Fonts
+      "font-src 'self' data: https://fonts.gstatic.com",
+      // Conexiones: self + APIs necesarias
+      "connect-src 'self' https://generativelanguage.googleapis.com https://vision.googleapis.com https://sheets.googleapis.com https://www.googleapis.com https://apis.sunat.gob.pe",
+      // Frames: ninguno (ya tenemos X-Frame-Options)
+      "frame-ancestors 'none'",
+      // Forms: solo al mismo origen
+      "form-action 'self'",
+      // Base URI
+      "base-uri 'self'",
+      // Object/embed: ninguno
+      "object-src 'none'",
+    ].join('; ')
+
     return [
       {
         source: '/(.*)',
@@ -45,6 +70,10 @@ const nextConfig = {
           {
             key: 'Permissions-Policy',
             value: 'camera=(self), microphone=(), geolocation=()',
+          },
+          {
+            key: 'Content-Security-Policy',
+            value: cspDirectives,
           },
         ],
       },

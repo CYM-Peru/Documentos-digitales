@@ -5,6 +5,8 @@ import { prisma } from '@/lib/prisma'
 import { SqlServerService } from '@/services/sqlserver'
 import { decrypt } from '@/lib/encryption'
 import { validateOrigin, CSRF_ERROR_RESPONSE } from '@/lib/csrf'
+import { logCrud } from '@/services/audit'
+import { sanitizeText } from '@/lib/sanitize'
 
 // Función para obtener el servicio de SQL Server
 async function getSqlServerService(): Promise<SqlServerService | null> {
@@ -108,10 +110,10 @@ export async function PATCH(
     // Preparar datos para actualizar en PostgreSQL
     const updateData: any = {}
 
-    // Campos de gestión
-    if (observacion !== undefined) updateData.observacion = observacion
-    if (conceptoGasto !== undefined) updateData.conceptoGasto = conceptoGasto
-    if (glosaEditada !== undefined) updateData.glosaEditada = glosaEditada
+    // Campos de gestión (sanitizados para prevenir XSS)
+    if (observacion !== undefined) updateData.observacion = sanitizeText(observacion)
+    if (conceptoGasto !== undefined) updateData.conceptoGasto = sanitizeText(conceptoGasto)
+    if (glosaEditada !== undefined) updateData.glosaEditada = sanitizeText(glosaEditada)
     if (tipoOperacion !== undefined) updateData.tipoOperacion = tipoOperacion
     if (nroRendicion !== undefined) updateData.nroRendicion = nroRendicion
     if (codLocal !== undefined) updateData.codLocal = codLocal
@@ -137,8 +139,8 @@ export async function PATCH(
     if (dniReceptor !== undefined) updateData.dniReceptor = dniReceptor
     if (razonSocialReceptor !== undefined) updateData.razonSocialReceptor = razonSocialReceptor
     if (domicilioFiscalEmisor !== undefined) updateData.domicilioFiscalEmisor = domicilioFiscalEmisor
-    if (anotacionManuscrita !== undefined) updateData.anotacionManuscrita = anotacionManuscrita
-    if (resumenItems !== undefined) updateData.resumenItems = resumenItems
+    if (anotacionManuscrita !== undefined) updateData.anotacionManuscrita = sanitizeText(anotacionManuscrita)
+    if (resumenItems !== undefined) updateData.resumenItems = sanitizeText(resumenItems)
 
     // Actualizar en PostgreSQL
     const invoice = await prisma.invoice.update({
@@ -292,6 +294,9 @@ export async function DELETE(
     await prisma.invoice.delete({
       where: { id: params.id },
     })
+
+    // Registrar auditoría
+    await logCrud('INVOICE_DELETE' as any, session, { type: 'Invoice', id: params.id }, request)
 
     return NextResponse.json({
       success: true,

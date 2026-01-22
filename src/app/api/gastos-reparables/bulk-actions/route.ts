@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { validateOrigin, CSRF_ERROR_RESPONSE } from '@/lib/csrf'
 import { rateLimitMiddleware, RATE_LIMIT_CONFIGS } from '@/lib/rate-limit'
+import { logBulk } from '@/services/audit'
 
 type BulkAction = 'APROBAR' | 'RECHAZAR' | 'DELETE'
 
@@ -187,6 +188,19 @@ export async function POST(request: NextRequest) {
           { status: 400 }
         )
     }
+
+    // Registrar auditoría de la acción bulk
+    const auditAction = action === 'APROBAR' ? 'GASTO_BULK_APPROVE' :
+                        action === 'RECHAZAR' ? 'GASTO_BULK_REJECT' :
+                        'GASTO_BULK_DELETE'
+    await logBulk(
+      auditAction as any,
+      session,
+      'GastoReparablePlanilla',
+      planillaIds,
+      request,
+      { action, affected: result.affected, comentarios }
+    )
 
     return NextResponse.json({
       success: true,

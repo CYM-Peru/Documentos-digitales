@@ -657,3 +657,98 @@ enum TipoMovimientoSaldo {
 
   @@schema("invoice_system")
 }
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// 🔒 AUDITORÍA DE SEGURIDAD
+// ═══════════════════════════════════════════════════════════════════════════════
+
+enum AuditAction {
+  // Autenticación
+  LOGIN_SUCCESS
+  LOGIN_FAILED
+  LOGOUT
+  PASSWORD_RESET_REQUEST
+  PASSWORD_RESET_COMPLETE
+
+  // Facturas/Documentos
+  INVOICE_CREATE
+  INVOICE_UPDATE
+  INVOICE_DELETE
+  INVOICE_BULK_DELETE
+
+  // Planillas Movilidad
+  PLANILLA_CREATE
+  PLANILLA_UPDATE
+  PLANILLA_DELETE
+  PLANILLA_APPROVE
+  PLANILLA_REJECT
+  PLANILLA_BULK_APPROVE
+  PLANILLA_BULK_REJECT
+  PLANILLA_BULK_DELETE
+
+  // Gastos Reparables
+  GASTO_CREATE
+  GASTO_UPDATE
+  GASTO_DELETE
+  GASTO_APPROVE
+  GASTO_REJECT
+  GASTO_BULK_APPROVE
+  GASTO_BULK_REJECT
+  GASTO_BULK_DELETE
+
+  // Usuarios
+  USER_CREATE
+  USER_UPDATE
+  USER_DELETE
+  USER_ROLE_CHANGE
+
+  // Configuración
+  SETTINGS_UPDATE
+
+  // Saldos
+  SALDO_ASSIGN
+  SALDO_ADJUST
+
+  @@schema("invoice_system")
+}
+
+model AuditLog {
+  id          String      @id @default(cuid())
+
+  // Acción realizada
+  action      AuditAction
+
+  // Usuario que realizó la acción
+  userId      String?
+  userEmail   String?
+  userRole    String?
+
+  // Organización
+  organizationId String?
+
+  // Recurso afectado
+  targetType  String?     // "Invoice", "MovilidadPlanilla", "User", etc.
+  targetId    String?     // ID del recurso afectado
+
+  // Detalles adicionales
+  details     Json?       // Datos adicionales (campos cambiados, valores anteriores, etc.)
+
+  // Información de la request
+  ipAddress   String?
+  userAgent   String?
+
+  // Resultado
+  success     Boolean     @default(true)
+  errorMessage String?
+
+  // Timestamp
+  createdAt   DateTime    @default(now())
+
+  @@index([userId])
+  @@index([action])
+  @@index([targetType, targetId])
+  @@index([organizationId])
+  @@index([createdAt])
+  @@map("audit_logs")
+  @@schema("invoice_system")
+}

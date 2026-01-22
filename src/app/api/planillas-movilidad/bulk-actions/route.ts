@@ -6,6 +6,7 @@ import { SqlServerService } from '@/services/sqlserver'
 import { decrypt } from '@/lib/encryption'
 import { validateOrigin, CSRF_ERROR_RESPONSE } from '@/lib/csrf'
 import { rateLimitMiddleware, RATE_LIMIT_CONFIGS } from '@/lib/rate-limit'
+import { logBulk } from '@/services/audit'
 
 type BulkAction = 'APROBAR' | 'RECHAZAR' | 'DELETE'
 
@@ -267,6 +268,19 @@ export async function POST(request: NextRequest) {
           { status: 400 }
         )
     }
+
+    // Registrar auditoría de la acción bulk
+    const auditAction = action === 'APROBAR' ? 'PLANILLA_BULK_APPROVE' :
+                        action === 'RECHAZAR' ? 'PLANILLA_BULK_REJECT' :
+                        'PLANILLA_BULK_DELETE'
+    await logBulk(
+      auditAction as any,
+      session,
+      'MovilidadPlanilla',
+      planillaIds,
+      request,
+      { action, affected: result.affected, comentarios }
+    )
 
     return NextResponse.json({
       success: true,
