@@ -273,6 +273,7 @@ export class SqlServerService {
         .input('IGV', sql.Float, invoice.igvMonto)
         .input('TotalFactura', sql.Float, invoice.totalAmount)
         .input('Moneda', sql.NVarChar(255), moneda)
+        .input('CodMon', sql.VarChar(5), moneda === 'USD' ? 'USD' : 'PEN')
         .input('SUNATVerificado', sql.NVarChar(255), sunatVerificado)
         .input('EstadoSUNAT', sql.NVarChar(255), estadoSunat)
         .input('NroRend', sql.Int, nroRend)
@@ -292,6 +293,7 @@ export class SqlServerService {
             [IGV],
             [Total Factura],
             [Moneda],
+            [CodMon],
             [SUNAT Verificado],
             [Estado SUNAT],
             [NroRend],
@@ -310,6 +312,7 @@ export class SqlServerService {
             @IGV,
             @TotalFactura,
             @Moneda,
+            @CodMon,
             @SUNATVerificado,
             @EstadoSUNAT,
             @NroRend,
@@ -752,7 +755,7 @@ export class SqlServerService {
       const serieNum = this.sanitizeRequired(invoice.serieNumero, 50)
       const estado = this.sanitizeRequired(invoice.status, 50) || 'PENDIENTE' // Estado sí tiene default válido
       const moneda = this.sanitizeRequired(invoice.currency, 10) || 'PEN' // Moneda sí tiene default válido
-      const usuario = this.sanitizeRequired(invoice.usuario, 20)
+      const usuario = this.sanitizeRequired(invoice.usuario, 100)
       const nroCajaChica = invoice.nroRendicion ? parseInt(invoice.nroRendicion, 10) : null
       const rucEmisor = this.sanitizeRequired(invoice.rucEmisor, 20)
       // codLocal es INT en SQL Server, no usar sanitizeRequired que retorna 'SV'
@@ -781,6 +784,7 @@ export class SqlServerService {
         .input('IGV', sql.Float, invoice.igvMonto)
         .input('TotalFactura', sql.Float, invoice.totalAmount)
         .input('Moneda', sql.NVarChar(255), moneda)
+        .input('CodMon', sql.VarChar(5), moneda === 'USD' ? 'USD' : 'PEN')
         .input('SUNATVerificado', sql.NVarChar(255), sunatVerificado)
         .input('EstadoSUNAT', sql.NVarChar(255), estadoSunat)
         .input('Usuario', sql.VarChar(100), usuario)
@@ -801,6 +805,7 @@ export class SqlServerService {
             [IGV],
             [Total Factura],
             [Moneda],
+            [CodMon],
             [SUNAT Verificado],
             [Estado SUNAT],
             [Usuario],
@@ -820,6 +825,7 @@ export class SqlServerService {
             @IGV,
             @TotalFactura,
             @Moneda,
+            @CodMon,
             @SUNATVerificado,
             @EstadoSUNAT,
             @Usuario,
@@ -1497,7 +1503,7 @@ export class SqlServerService {
       const tipoDocumento = 'GASTO REPARABLE'
       const cantidadItems = data.items.length
       const totalFactura = data.totalGeneral
-      const usuario = data.usuario.substring(0, isRendicion ? 100 : 20) // Rendicion permite 100, CajaChica 20
+      const usuario = data.usuario.substring(0, 100) // Ambas tablas permiten VARCHAR(100)
 
       if (isRendicion) {
         if (exists) {

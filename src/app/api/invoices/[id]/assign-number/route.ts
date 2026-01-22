@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { decrypt } from '@/lib/encryption'
 import sql from 'mssql'
 
 /**
@@ -79,16 +80,30 @@ export async function PATCH(
           `📤 Intentando enviar factura ${params.id} a SQL Server con número ${nroRendicion}...`
         )
 
-        // Conectar a SQL Server con timeout más corto para detectar problemas rápido
+        // Obtener configuración de SQL Server desde organizationSettings
+        const settings = await prisma.organizationSettings.findUnique({
+          where: { organizationId: session.user.organizationId },
+        })
+
+        if (!settings?.sqlServerEnabled || !settings?.sqlServerHost || !settings?.sqlServerUser) {
+          console.log('⚠️ SQL Server no configurado, solo se actualizó en PostgreSQL')
+          return NextResponse.json({
+            success: true,
+            invoice: updatedInvoice,
+            message: 'Número actualizado (SQL Server no configurado)',
+          })
+        }
+
+        // Conectar a SQL Server con credenciales encriptadas
         const config: sql.config = {
-          user: 'cpalomino',
-          password: 'azaleia.2018',
-          server: '190.119.245.254',
-          database: 'AzaleiaPeru',
-          port: 1433,
+          user: decrypt(settings.sqlServerUser),
+          password: decrypt(settings.sqlServerPassword || ''),
+          server: decrypt(settings.sqlServerHost),
+          database: settings.sqlServerDatabase || 'AzaleiaPeru',
+          port: settings.sqlServerPort || 1433,
           options: {
-            encrypt: false,
-            trustServerCertificate: true,
+            encrypt: settings.sqlServerEncrypt ?? false,
+            trustServerCertificate: settings.sqlServerTrustCert ?? true,
           },
           connectionTimeout: 10000, // 10 segundos para conectar
           requestTimeout: 30000,    // 30 segundos para queries

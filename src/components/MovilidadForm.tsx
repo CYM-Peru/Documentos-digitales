@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { useSession } from 'next-auth/react'
+import { formatDateForInput, getTodayString } from '@/lib/dates'
 
 interface MovilidadGasto {
   fechaGasto: string // Formato YYYY-MM-DD
@@ -56,7 +57,7 @@ export default function MovilidadForm({
     return `${meses[now.getMonth()]} ${now.getFullYear()}`
   }
   const [periodo, setPeriodo] = useState(getCurrentPeriodo())
-  const [fechaEmision, setFechaEmision] = useState(new Date().toISOString().split('T')[0])
+  const [fechaEmision, setFechaEmision] = useState(getTodayString())
   const [nombresApellidos, setNombresApellidos] = useState('')
   const [cargo, setCargo] = useState('')
   const [dni, setDni] = useState('')
@@ -73,7 +74,7 @@ export default function MovilidadForm({
 
   // Gastos
   const [gastos, setGastos] = useState<MovilidadGasto[]>([
-    { fechaGasto: new Date().toISOString().split('T')[0], motivo: '', origen: '', destino: '', montoViaje: 0 }
+    { fechaGasto: getTodayString(), motivo: '', origen: '', destino: '', montoViaje: 0 }
   ])
 
   // Precarga datos del usuario (nombre, dni, cargo)
@@ -122,7 +123,7 @@ export default function MovilidadForm({
 
 
   const agregarGasto = () => {
-    setGastos([...gastos, { fechaGasto: new Date().toISOString().split('T')[0], motivo: '', origen: '', destino: '', montoViaje: 0 }])
+    setGastos([...gastos, { fechaGasto: getTodayString(), motivo: '', origen: '', destino: '', montoViaje: 0 }])
   }
 
   const eliminarGasto = (index: number) => {
@@ -185,7 +186,7 @@ export default function MovilidadForm({
           // Poblar gastos si hay
           if (data.gastos && data.gastos.length > 0) {
             setGastos(data.gastos.map((g: any) => ({
-              fechaGasto: g.fechaGasto || new Date().toISOString().split('T')[0],
+              fechaGasto: formatDateForInput(g.fechaGasto) || getTodayString(),
               motivo: g.motivo || '',
               origen: g.origen || '',
               destino: g.destino || '',
@@ -221,7 +222,7 @@ export default function MovilidadForm({
         razonSocial,
         ruc,
         periodo,
-        fechaEmision: new Date(fechaEmision),
+        fechaEmision,  // Enviar string, el API lo convierte correctamente
         nombresApellidos,
         cargo,
         dni,
@@ -231,7 +232,7 @@ export default function MovilidadForm({
         totalGeneral: totales.totalGeneral,
         estado: 'PENDIENTE',
         gastos: gastos.map(g => ({
-          fechaGasto: new Date(g.fechaGasto),
+          fechaGasto: g.fechaGasto,  // Enviar string, el API lo convierte correctamente
           motivo: g.motivo,
           origen: g.origen,
           destino: g.destino,

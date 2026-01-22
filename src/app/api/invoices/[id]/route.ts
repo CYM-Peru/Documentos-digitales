@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { SqlServerService } from '@/services/sqlserver'
+import { decrypt } from '@/lib/encryption'
 
 // Función para obtener el servicio de SQL Server
 async function getSqlServerService(): Promise<SqlServerService | null> {
@@ -12,10 +13,10 @@ async function getSqlServerService(): Promise<SqlServerService | null> {
       return null
     }
     return new SqlServerService({
-      server: settings.sqlServerHost,
+      server: decrypt(settings.sqlServerHost),
       database: settings.sqlServerDatabase || 'master',
-      user: settings.sqlServerUser,
-      password: settings.sqlServerPassword || '',
+      user: decrypt(settings.sqlServerUser),
+      password: decrypt(settings.sqlServerPassword || ''),
       port: settings.sqlServerPort || 1433,
       encrypt: settings.sqlServerEncrypt ?? false,
       trustServerCertificate: settings.sqlServerTrustCert ?? true,
@@ -46,6 +47,11 @@ export async function GET(
 
     if (!invoice) {
       return NextResponse.json({ error: 'Factura no encontrada' }, { status: 404 })
+    }
+
+    // CRÍTICO: Verificar que el usuario pertenece a la misma organización
+    if (invoice.organizationId !== session.user.organizationId) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
     return NextResponse.json({ success: true, invoice })

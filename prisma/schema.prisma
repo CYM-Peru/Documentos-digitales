@@ -227,27 +227,6 @@ model OrganizationSettings {
   emailNotifications Boolean @default(true)
   webhookNotifications Boolean @default(false)
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // WHATSAPP NOTIFICATIONS - Evolution API Integration
-  // ═══════════════════════════════════════════════════════════════════════════
-  whatsappEnabled         Boolean   @default(false) // Activar/desactivar notificaciones WhatsApp
-  whatsappInstanceName    String?   @default("azaleia-planillas") // Nombre de la instancia en Evolution API
-  whatsappInstanceId      String?   // ID de la instancia una vez conectada
-  whatsappConnected       Boolean   @default(false) // Estado de conexión
-  whatsappPhoneNumber     String?   // Número conectado (formato: 51999999999)
-  whatsappConnectedAt     DateTime? // Fecha de conexión
-  whatsappQrCode          String?   @db.Text // Último QR code generado
-  whatsappApiKey          String?   @default("B6D711FCDE4D4FD5936544120E713976") // API Key de Evolution API
-  whatsappApiUrl          String?   @default("http://localhost:8080") // URL de Evolution API
-
-  // Configuración de mensajes
-  whatsappNotifyPlanillaCreated  Boolean @default(true) // Notificar cuando se crea planilla
-  whatsappNotifyPlanillaApproved Boolean @default(true) // Notificar cuando se aprueba planilla
-  whatsappNotifyPlanillaRejected Boolean @default(true) // Notificar cuando se rechaza planilla
-
-  // Números de WhatsApp para notificaciones (formato: 51999999999, separados por coma)
-  whatsappApproverNumbers String? // Números de aprobadores (ej: "51968801771,51952393110")
-
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

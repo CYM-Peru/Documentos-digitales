@@ -32,15 +32,82 @@ export class GeminiService {
   private genAI: GoogleGenerativeAI
   private model: string
   private customPrompt?: string
+  private maxRetries: number = 3
+  private baseDelayMs: number = 1000
 
   constructor(credentials: GeminiCredentials) {
     this.genAI = new GoogleGenerativeAI(credentials.apiKey)
-    this.model = credentials.model || 'gemini-2.0-flash-exp'
+    this.model = credentials.model || 'gemini-2.5-flash'
     this.customPrompt = credentials.customPrompt
   }
 
+  /**
+   * Helper para esperar con delay exponencial
+   */
+  private async delay(ms: number): Promise<void> {
+    return new Promise(resolve => setTimeout(resolve, ms))
+  }
+
+  /**
+   * Ejecuta una función con reintentos y backoff exponencial
+   */
+  private async withRetry<T>(
+    operation: () => Promise<T>,
+    operationName: string
+  ): Promise<T> {
+    let lastError: Error | null = null
+
+    for (let attempt = 1; attempt <= this.maxRetries; attempt++) {
+      try {
+        return await operation()
+      } catch (error: any) {
+        lastError = error
+        const isRetryable = this.isRetryableError(error)
+
+        console.warn(`⚠️ ${operationName} - Intento ${attempt}/${this.maxRetries} falló:`, error.message)
+
+        if (!isRetryable || attempt === this.maxRetries) {
+          console.error(`❌ ${operationName} - Error no recuperable o máx reintentos alcanzado`)
+          throw error
+        }
+
+        // Backoff exponencial: 1s, 2s, 4s...
+        const delayMs = this.baseDelayMs * Math.pow(2, attempt - 1)
+        console.log(`⏳ ${operationName} - Esperando ${delayMs}ms antes de reintentar...`)
+        await this.delay(delayMs)
+      }
+    }
+
+    throw lastError || new Error(`${operationName} falló después de ${this.maxRetries} intentos`)
+  }
+
+  /**
+   * Determina si un error es recuperable (rate limit, timeout, error temporal)
+   */
+  private isRetryableError(error: any): boolean {
+    const message = error.message?.toLowerCase() || ''
+    const status = error.status || error.statusCode
+
+    // Rate limit (429), Server errors (5xx), timeouts
+    if (status === 429 || (status >= 500 && status < 600)) return true
+
+    // Errores comunes recuperables
+    if (message.includes('rate') ||
+        message.includes('limit') ||
+        message.includes('quota') ||
+        message.includes('timeout') ||
+        message.includes('overloaded') ||
+        message.includes('temporarily') ||
+        message.includes('503') ||
+        message.includes('429')) {
+      return true
+    }
+
+    return false
+  }
+
   async analyzeInvoice(imageBuffer: Buffer): Promise<ExtractedInvoiceData> {
-    try {
+    return this.withRetry(async () => {
       console.log(`🤖 Gemini Vision - Analizando factura con IA real (${this.model})...`)
 
       const model = this.genAI.getGenerativeModel({ model: this.model })
@@ -235,10 +302,7 @@ REGLAS
       })
 
       return data
-    } catch (error) {
-      console.error('❌ Gemini Vision error:', error)
-      throw new Error('Failed to analyze invoice with Gemini Vision')
-    }
+    }, 'analyzeInvoice')
   }
 
   /**

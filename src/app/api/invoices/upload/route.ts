@@ -84,7 +84,8 @@ export async function POST(request: NextRequest) {
     // Preprocesamiento y generación de thumbnails
     console.log('Preprocessing image and generating thumbnails...')
 
-    const uploadDir = join(process.cwd(), 'public', 'uploads', session.user.organizationId)
+    // Usar directorio persistente fuera de .next/ para que no se pierdan con builds
+    const uploadDir = join('/opt/invoice-system/data/uploads', session.user.organizationId)
     if (!existsSync(uploadDir)) {
       await mkdir(uploadDir, { recursive: true })
     }
@@ -254,126 +255,13 @@ async function processInvoiceOCR(
 ) {
   try {
     let ocrData: any = {}
+    let usedProvider: 'vision' | 'gemini' | 'none' = 'none'
 
-    // PRIORIDAD 1: Gemini Vision AI (IA REAL)
-    if (settings.geminiApiKey) {
-      console.log('🤖 processInvoiceOCR - Usando GEMINI VISION AI (IA REAL)')
-      const geminiApiKey = decrypt(settings.geminiApiKey)
-
-      const geminiService = new GeminiService({
-        apiKey: geminiApiKey,
-        model: settings.geminiModel || 'gemini-2.0-flash-exp',
-        customPrompt: settings.geminiPrompt || undefined,
-      })
-
-      console.log('🤖 processInvoiceOCR - Calling Gemini analyzeInvoice...')
-      const geminiData = await geminiService.analyzeInvoice(imageBuffer)
-      console.log('🤖 processInvoiceOCR - Gemini completed successfully')
-
-      // Convertir datos de Gemini al formato esperado
-      // Soportar AMBOS formatos: plano (viejo) y anidado rawData (nuevo)
-      const rawData = (geminiData as any).rawData || geminiData
-      const emisor = rawData.emisor || {}
-      const receptor = rawData.receptor || {}
-      const montos = rawData.montos || {}
-      const comprobante = rawData.comprobante || {}
-
-      ocrData = {
-        // Tipo de documento (puede estar en raíz o en rawData)
-        documentType: geminiData.documentType || rawData.documentType,
-        documentTypeCode: geminiData.documentTypeCode || rawData.documentTypeCode,
-
-        // Datos del emisor (priorizar estructura anidada)
-        rucEmisor: emisor.ruc || geminiData.rucEmisor,
-        razonSocialEmisor: emisor.razonSocial || geminiData.razonSocialEmisor,
-        domicilioFiscalEmisor: emisor.domicilioFiscal || geminiData.domicilioFiscalEmisor,
-        vendorName: emisor.nombreComercial || emisor.razonSocial || geminiData.vendorName || geminiData.razonSocialEmisor,
-
-        // Datos del receptor
-        rucReceptor: receptor.numeroDocumento || geminiData.rucReceptor,
-        dniReceptor: geminiData.dniReceptor,
-        razonSocialReceptor: receptor.razonSocial || geminiData.razonSocialReceptor,
-
-        // Datos del comprobante
-        serieNumero: comprobante.serieNumero || geminiData.serieNumero,
-        invoiceNumber: comprobante.serieNumero || geminiData.invoiceNumber || geminiData.serieNumero,
-        invoiceDate: geminiData.invoiceDate || (comprobante.fechaEmision ? new Date(comprobante.fechaEmision) : undefined),
-
-        // Montos (priorizar estructura anidada)
-        subtotal: montos.subtotal || geminiData.subtotal,
-        igvTasa: montos.igv?.tasa || geminiData.igvTasa || 18,
-        igvMonto: montos.igv?.monto || geminiData.igvMonto,
-        totalAmount: montos.importeTotal || geminiData.totalAmount,
-        taxAmount: montos.igv?.monto || geminiData.igvMonto || geminiData.taxAmount,
-        currency: montos.moneda || geminiData.currency || 'PEN',
-
-        // Código QR extraído (para detección de duplicados)
-        qrCode: geminiData.qrCode || rawData.qrCode,
-
-        // Guardar datos completos
-        rawData: geminiData,
-      }
-
-      // Normalizar tipo de documento si viene como código
-      ocrData.documentType = normalizeDocumentType(ocrData.documentType, ocrData.documentTypeCode)
-
-      console.log('✅ Datos mapeados correctamente:', {
-        rucEmisor: ocrData.rucEmisor,
-        razonSocialEmisor: ocrData.razonSocialEmisor,
-        serieNumero: ocrData.serieNumero,
-        subtotal: ocrData.subtotal,
-        igvMonto: ocrData.igvMonto,
-        totalAmount: ocrData.totalAmount,
-        documentType: ocrData.documentType,
-      })
-
-      // ═══════════════════════════════════════════════════════════════════
-      // 🔄 RETRY AUTOMÁTICO SI FALTAN CAMPOS CRÍTICOS
-      // ═══════════════════════════════════════════════════════════════════
-      const camposCriticos = ['serieNumero', 'totalAmount', 'rucEmisor']
-      const missingCriticalFields = camposCriticos.filter(campo => !ocrData[campo])
-
-      if (missingCriticalFields.length > 0) {
-        console.log(`⚠️ Campos críticos faltantes: ${missingCriticalFields.join(', ')} - Reintentando OCR...`)
-
-        // Esperar 1 segundo antes de reintentar
-        await new Promise(resolve => setTimeout(resolve, 1000))
-
-        try {
-          const retryData = await geminiService.analyzeInvoice(imageBuffer)
-          const retryRawData = (retryData as any).rawData || retryData
-          const retryEmisor = retryRawData.emisor || {}
-          const retryComprobante = retryRawData.comprobante || {}
-          const retryMontos = retryRawData.montos || {}
-
-          // Combinar datos: usar retry para campos faltantes
-          if (!ocrData.serieNumero) {
-            ocrData.serieNumero = retryComprobante.serieNumero || retryData.serieNumero
-            ocrData.invoiceNumber = ocrData.serieNumero
-          }
-          if (!ocrData.totalAmount) {
-            ocrData.totalAmount = retryMontos.importeTotal || retryData.totalAmount
-          }
-          if (!ocrData.rucEmisor) {
-            ocrData.rucEmisor = retryEmisor.ruc || retryData.rucEmisor
-          }
-          if (!ocrData.razonSocialEmisor) {
-            ocrData.razonSocialEmisor = retryEmisor.razonSocial || retryData.razonSocialEmisor
-          }
-
-          console.log('🔄 Datos después del retry:', {
-            serieNumero: ocrData.serieNumero,
-            totalAmount: ocrData.totalAmount,
-            rucEmisor: ocrData.rucEmisor,
-          })
-        } catch (retryError) {
-          console.error('❌ Error en retry OCR:', retryError)
-        }
-      }
-    }
-    // FALLBACK: Google Cloud Vision OCR (método antiguo)
-    else if (settings.googleServiceAccount) {
-      console.log('📄 processInvoiceOCR - Usando Google Cloud Vision OCR (método antiguo)')
+    // ═══════════════════════════════════════════════════════════════════
+    // PRIORIDAD 1: Google Cloud Vision OCR (FREE TIER: 1000/mes)
+    // ═══════════════════════════════════════════════════════════════════
+    if (settings.googleServiceAccount) {
+      console.log('📄 processInvoiceOCR - Usando Google Cloud Vision OCR (PRIMARIO - FREE TIER)')
       const serviceAccount = decryptObject(settings.googleServiceAccount) as any
 
       const visionService = new VisionService({
@@ -382,10 +270,122 @@ async function processInvoiceOCR(
 
       console.log('📄 processInvoiceOCR - Calling analyzeExpense...')
       ocrData = await visionService.analyzeExpense(imageBuffer)
+      usedProvider = 'vision'
       console.log('📄 processInvoiceOCR - analyzeExpense completed successfully')
+
+      // Verificar si faltan campos críticos para decidir si usar Gemini como refuerzo
+      const camposCriticosVision = ['serieNumero', 'totalAmount', 'rucEmisor']
+      const missingFromVision = camposCriticosVision.filter(campo => !ocrData[campo])
+
+      if (missingFromVision.length > 0 && settings.geminiApiKey) {
+        console.log(`⚠️ Vision: Campos faltantes: ${missingFromVision.join(', ')} - Reforzando con Gemini...`)
+
+        try {
+          const geminiApiKey = decrypt(settings.geminiApiKey)
+          const geminiService = new GeminiService({
+            apiKey: geminiApiKey,
+            model: settings.geminiModel || 'gemini-2.5-flash',
+            customPrompt: settings.geminiPrompt || undefined,
+          })
+
+          const geminiData = await geminiService.analyzeInvoice(imageBuffer)
+          const rawData = (geminiData as any).rawData || geminiData
+          const emisor = rawData.emisor || {}
+          const comprobante = rawData.comprobante || {}
+          const montos = rawData.montos || {}
+
+          // Solo completar campos faltantes (no sobrescribir los de Vision)
+          if (!ocrData.serieNumero) {
+            ocrData.serieNumero = comprobante.serieNumero || geminiData.serieNumero
+            ocrData.invoiceNumber = ocrData.serieNumero
+          }
+          if (!ocrData.totalAmount) {
+            ocrData.totalAmount = montos.importeTotal || geminiData.totalAmount
+          }
+          if (!ocrData.rucEmisor) {
+            ocrData.rucEmisor = emisor.ruc || geminiData.rucEmisor
+          }
+          if (!ocrData.razonSocialEmisor) {
+            ocrData.razonSocialEmisor = emisor.razonSocial || geminiData.razonSocialEmisor
+          }
+          if (!ocrData.subtotal) {
+            ocrData.subtotal = montos.subtotal || geminiData.subtotal
+          }
+          if (!ocrData.igvMonto) {
+            ocrData.igvMonto = montos.igv?.monto || geminiData.igvMonto
+          }
+          if (!ocrData.documentType) {
+            ocrData.documentType = geminiData.documentType || rawData.documentType
+          }
+
+          console.log('🤖 Gemini reforzó datos faltantes de Vision')
+          usedProvider = 'vision'  // Mantener como vision ya que es el primario
+        } catch (geminiError) {
+          console.error('⚠️ Gemini refuerzo falló (continuando con Vision):', geminiError)
+        }
+      }
+    }
+    // ═══════════════════════════════════════════════════════════════════
+    // PRIORIDAD 2: Gemini Vision AI (si no hay Vision configurado)
+    // ═══════════════════════════════════════════════════════════════════
+    else if (settings.geminiApiKey) {
+      console.log('🤖 processInvoiceOCR - Usando GEMINI VISION AI (Vision no configurado)')
+      const geminiApiKey = decrypt(settings.geminiApiKey)
+
+      const geminiService = new GeminiService({
+        apiKey: geminiApiKey,
+        model: settings.geminiModel || 'gemini-2.5-flash',
+        customPrompt: settings.geminiPrompt || undefined,
+      })
+
+      console.log('🤖 processInvoiceOCR - Calling Gemini analyzeInvoice...')
+      const geminiData = await geminiService.analyzeInvoice(imageBuffer)
+      console.log('🤖 processInvoiceOCR - Gemini completed successfully')
+      usedProvider = 'gemini'
+
+      // Convertir datos de Gemini al formato esperado
+      const rawData = (geminiData as any).rawData || geminiData
+      const emisor = rawData.emisor || {}
+      const receptor = rawData.receptor || {}
+      const montos = rawData.montos || {}
+      const comprobante = rawData.comprobante || {}
+
+      ocrData = {
+        documentType: geminiData.documentType || rawData.documentType,
+        documentTypeCode: geminiData.documentTypeCode || rawData.documentTypeCode,
+        rucEmisor: emisor.ruc || geminiData.rucEmisor,
+        razonSocialEmisor: emisor.razonSocial || geminiData.razonSocialEmisor,
+        domicilioFiscalEmisor: emisor.domicilioFiscal || geminiData.domicilioFiscalEmisor,
+        vendorName: emisor.nombreComercial || emisor.razonSocial || geminiData.vendorName || geminiData.razonSocialEmisor,
+        rucReceptor: receptor.numeroDocumento || geminiData.rucReceptor,
+        dniReceptor: geminiData.dniReceptor,
+        razonSocialReceptor: receptor.razonSocial || geminiData.razonSocialReceptor,
+        serieNumero: comprobante.serieNumero || geminiData.serieNumero,
+        invoiceNumber: comprobante.serieNumero || geminiData.invoiceNumber || geminiData.serieNumero,
+        invoiceDate: geminiData.invoiceDate || (comprobante.fechaEmision ? new Date(comprobante.fechaEmision) : undefined),
+        subtotal: montos.subtotal || geminiData.subtotal,
+        igvTasa: montos.igv?.tasa || geminiData.igvTasa || 18,
+        igvMonto: montos.igv?.monto || geminiData.igvMonto,
+        totalAmount: montos.importeTotal || geminiData.totalAmount,
+        taxAmount: montos.igv?.monto || geminiData.igvMonto || geminiData.taxAmount,
+        currency: montos.moneda || geminiData.currency || 'PEN',
+        qrCode: geminiData.qrCode || rawData.qrCode,
+        rawData: geminiData,
+      }
+
+      // Normalizar tipo de documento
+      ocrData.documentType = normalizeDocumentType(ocrData.documentType, ocrData.documentTypeCode)
+
+      console.log('✅ Datos Gemini mapeados:', {
+        rucEmisor: ocrData.rucEmisor,
+        serieNumero: ocrData.serieNumero,
+        totalAmount: ocrData.totalAmount,
+      })
     } else {
       console.log('❌ processInvoiceOCR - No OCR provider configured')
     }
+
+    console.log(`📊 Provider usado: ${usedProvider}`)
 
     // ═══════════════════════════════════════════════════════════════════
     // 🔍 VERIFICACIÓN DE DUPLICADOS (HÍBRIDO: QR + RUC+Serie+Número)

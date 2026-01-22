@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { GastoReparableCorrelativoService } from '@/services/gasto-reparable-correlativo'
 import { PlanillaEmailService } from '@/services/planilla-email'
+import { parseDateLocal } from '@/lib/dates'
 
 /**
  * GET /api/gastos-reparables - Obtiene las planillas de gastos reparables del usuario
@@ -113,7 +114,7 @@ export async function POST(request: NextRequest) {
         razonSocial: body.razonSocial || 'CALZADOS AZALEIA PERU S.A.',
         ruc: body.ruc || '20374412524',
         periodo: body.periodo || null,
-        fechaEmision: body.fechaEmision ? new Date(body.fechaEmision) : null,
+        fechaEmision: parseDateLocal(body.fechaEmision),
 
         // Datos del trabajador
         nombresApellidos: body.nombresApellidos,
@@ -141,7 +142,7 @@ export async function POST(request: NextRequest) {
             dia: item.dia || null,
             mes: item.mes || null,
             anio: item.anio || null,
-            fechaGasto: item.fechaGasto ? new Date(item.fechaGasto) : null,
+            fechaGasto: parseDateLocal(item.fechaGasto),
             tipoDoc: item.tipoDoc || null,
             concepto: item.concepto || null,
             tipoGasto: item.tipoGasto || null,

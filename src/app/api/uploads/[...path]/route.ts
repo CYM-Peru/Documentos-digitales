@@ -1,14 +1,28 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { readFile } from 'fs/promises'
-import { join } from 'path'
+import { join, resolve } from 'path'
 import { existsSync } from 'fs'
+
+const UPLOAD_BASE_DIR = '/opt/invoice-system/data/uploads'
 
 export async function GET(
   request: NextRequest,
   { params }: { params: { path: string[] } }
 ) {
   try {
-    const filePath = join(process.cwd(), 'public', 'uploads', ...params.path)
+    // Sanitizar path para prevenir path traversal
+    const sanitizedPath = params.path.map(segment =>
+      segment.replace(/\.\./g, '').replace(/[<>:"|?*]/g, '')
+    )
+
+    // Resolver ruta y validar que esté dentro del directorio base
+    const filePath = resolve(UPLOAD_BASE_DIR, ...sanitizedPath)
+
+    // CRÍTICO: Prevenir path traversal - verificar que la ruta final esté dentro del directorio permitido
+    if (!filePath.startsWith(UPLOAD_BASE_DIR)) {
+      console.warn('Path traversal attempt detected:', params.path)
+      return new NextResponse('Forbidden', { status: 403 })
+    }
 
     if (!existsSync(filePath)) {
       return new NextResponse('Image not found', { status: 404 })

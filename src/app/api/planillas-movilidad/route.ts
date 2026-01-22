@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { CorrelativoService } from '@/services/correlativo'
 import { PlanillaEmailService } from '@/services/planilla-email'
+import { parseDateLocal } from '@/lib/dates'
 
 /**
  * GET /api/planillas-movilidad - Obtiene las planillas de movilidad del usuario
@@ -113,7 +114,7 @@ export async function POST(request: NextRequest) {
         razonSocial: body.razonSocial || 'CALZADOS AZALEIA PERU S.A.',
         ruc: '90000000004', // RUC fijo para planillas de movilidad
         periodo: body.periodo || null,
-        fechaEmision: body.fechaEmision ? new Date(body.fechaEmision) : null,
+        fechaEmision: parseDateLocal(body.fechaEmision),
 
         // Datos del trabajador
         nombresApellidos: body.nombresApellidos,
@@ -143,7 +144,7 @@ export async function POST(request: NextRequest) {
             dia: gasto.dia || null,
             mes: gasto.mes || null,
             anio: gasto.anio || null,
-            fechaGasto: gasto.fechaGasto ? new Date(gasto.fechaGasto) : null,
+            fechaGasto: parseDateLocal(gasto.fechaGasto),
             motivo: gasto.motivo || null,
             origen: gasto.origen || null,
             destino: gasto.destino || null,

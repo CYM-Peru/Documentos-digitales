@@ -31,13 +31,6 @@ export async function GET(request: NextRequest) {
         ocrProvider: true,
         emailNotifications: true,
         webhookNotifications: true,
-        whatsappEnabled: true,
-        whatsappApproverNumbers: true,
-        whatsappNotifyPlanillaCreated: true,
-        whatsappNotifyPlanillaApproved: true,
-        whatsappNotifyPlanillaRejected: true,
-        whatsappConnected: true,
-        whatsappPhoneNumber: true,
         createdAt: true,
         updatedAt: true,
         // Don't send encrypted fields (awsSecretKey, googleServiceAccount, geminiApiKey)
@@ -134,23 +127,6 @@ export async function POST(request: NextRequest) {
     }
     if (body.webhookNotifications !== undefined) {
       data.webhookNotifications = body.webhookNotifications
-    }
-
-    // WhatsApp Notifications
-    if (body.whatsappEnabled !== undefined) {
-      data.whatsappEnabled = body.whatsappEnabled
-    }
-    if (body.whatsappApproverNumbers !== undefined) {
-      data.whatsappApproverNumbers = body.whatsappApproverNumbers
-    }
-    if (body.whatsappNotifyPlanillaCreated !== undefined) {
-      data.whatsappNotifyPlanillaCreated = body.whatsappNotifyPlanillaCreated
-    }
-    if (body.whatsappNotifyPlanillaApproved !== undefined) {
-      data.whatsappNotifyPlanillaApproved = body.whatsappNotifyPlanillaApproved
-    }
-    if (body.whatsappNotifyPlanillaRejected !== undefined) {
-      data.whatsappNotifyPlanillaRejected = body.whatsappNotifyPlanillaRejected
     }
 
     const settings = await prisma.organizationSettings.upsert({

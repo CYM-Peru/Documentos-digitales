@@ -1,3 +1,4 @@
+import { parseDateLocal } from "@/lib/dates"
 import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
@@ -38,6 +39,11 @@ export async function GET(
 
     if (!planilla) {
       return NextResponse.json({ error: 'Planilla no encontrada' }, { status: 404 })
+    }
+
+    // CRÍTICO: Verificar que el usuario pertenece a la misma organización
+    if (planilla.organizationId !== session.user.organizationId) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
     return NextResponse.json({
@@ -161,7 +167,7 @@ export async function PUT(
         razonSocial: body.razonSocial,
         ruc: body.ruc,
         periodo: body.periodo || null,
-        fechaEmision: body.fechaEmision ? new Date(body.fechaEmision) : null,
+        fechaEmision: parseDateLocal(body.fechaEmision),
         nombresApellidos: body.nombresApellidos,
         cargo: body.cargo,
         dni: body.dni,
@@ -179,7 +185,7 @@ export async function PUT(
             dia: item.dia || null,
             mes: item.mes || null,
             anio: item.anio || null,
-            fechaGasto: item.fechaGasto ? new Date(item.fechaGasto) : null,
+            fechaGasto: parseDateLocal(item.fechaGasto),
             tipoDoc: item.tipoDoc || null,
             concepto: item.concepto || null,
             tipoGasto: item.tipoGasto || null,

@@ -1,3 +1,4 @@
+import { parseDateLocal } from "@/lib/dates"
 import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
@@ -148,7 +149,7 @@ export async function PUT(
           razonSocial: cleanedData.razonSocial,
           ruc: cleanedData.ruc,
           periodo: cleanedData.periodo,
-          fechaEmision: cleanedData.fechaEmision ? new Date(cleanedData.fechaEmision) : null,
+          fechaEmision: parseDateLocal(cleanedData.fechaEmision),
           nombresApellidos: cleanedData.nombresApellidos,
           cargo: cleanedData.cargo,
           dni: cleanedData.dni,
@@ -161,7 +162,7 @@ export async function PUT(
           camposConError: Prisma.JsonNull,
           gastos: {
             create: gastos.map((g: any) => ({
-              fechaGasto: new Date(g.fechaGasto),
+              fechaGasto: parseDateLocal(g.fechaGasto),
               motivo: g.motivo || null,
               origen: g.origen || null,
               destino: g.destino || null,

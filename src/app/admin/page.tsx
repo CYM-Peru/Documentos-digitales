@@ -12,12 +12,6 @@ export default function AdminPage() {
   const [message, setMessage] = useState('')
   const [activeTab, setActiveTab] = useState('gemini')
 
-  // WhatsApp states
-  const [whatsappStatus, setWhatsappStatus] = useState<any>(null)
-  const [whatsappLoading, setWhatsappLoading] = useState(false)
-  const [whatsappMessage, setWhatsappMessage] = useState('')
-  const [connectingWhatsapp, setConnectingWhatsapp] = useState(false)
-
   const [formData, setFormData] = useState({
     awsAccessKey: '',
     awsSecretKey: '',
@@ -36,11 +30,6 @@ export default function AdminPage() {
     ocrProvider: 'GEMINI_VISION',
     emailNotifications: true,
     webhookNotifications: false,
-    whatsappEnabled: false,
-    whatsappApproverNumbers: '',
-    whatsappNotifyPlanillaCreated: true,
-    whatsappNotifyPlanillaApproved: true,
-    whatsappNotifyPlanillaRejected: true,
   })
 
   useEffect(() => {
@@ -70,87 +59,10 @@ export default function AdminPage() {
           sunatClientSecret: '',
         }))
       }
-
-      // Cargar estado de WhatsApp
-      loadWhatsAppStatus()
     } catch (error) {
       console.error('Error loading settings:', error)
     } finally {
       setLoading(false)
-    }
-  }
-
-  const loadWhatsAppStatus = async () => {
-    try {
-      const response = await fetch('/api/whatsapp/connect')
-      const data = await response.json()
-      if (data.success) {
-        setWhatsappStatus(data)
-      }
-    } catch (error) {
-      console.error('Error loading WhatsApp status:', error)
-    }
-  }
-
-  const handleConnectWhatsApp = async () => {
-    setConnectingWhatsapp(true)
-    setWhatsappMessage('')
-
-    try {
-      const response = await fetch('/api/whatsapp/connect', {
-        method: 'POST',
-      })
-
-      const data = await response.json()
-
-      if (data.success) {
-        setWhatsappMessage('QR generado! Escanea con WhatsApp')
-        setWhatsappStatus(data)
-
-        // Poll for connection status every 3 seconds
-        const pollInterval = setInterval(async () => {
-          const statusResponse = await fetch('/api/whatsapp/connect')
-          const statusData = await statusResponse.json()
-
-          if (statusData.whatsappConnected) {
-            setWhatsappMessage('WhatsApp conectado exitosamente!')
-            setWhatsappStatus(statusData)
-            clearInterval(pollInterval)
-            setConnectingWhatsapp(false)
-
-            // Reload settings to get updated data
-            loadSettings()
-          }
-        }, 3000)
-
-        // Stop polling after 2 minutes
-        setTimeout(() => {
-          clearInterval(pollInterval)
-          setConnectingWhatsapp(false)
-        }, 120000)
-      } else {
-        setWhatsappMessage(`Error: ${data.error}`)
-        setConnectingWhatsapp(false)
-      }
-    } catch (error: any) {
-      setWhatsappMessage(`Error: ${error.message}`)
-      setConnectingWhatsapp(false)
-    }
-  }
-
-  const handleDisconnectWhatsApp = async () => {
-    if (!confirm('¿Desconectar WhatsApp?')) return
-
-    setWhatsappLoading(true)
-    setWhatsappMessage('')
-
-    try {
-      // TODO: Implement disconnect endpoint
-      setWhatsappMessage('Funcionalidad de desconexión pendiente')
-    } catch (error: any) {
-      setWhatsappMessage(`Error: ${error.message}`)
-    } finally {
-      setWhatsappLoading(false)
     }
   }
 
@@ -185,12 +97,6 @@ export default function AdminPage() {
         ocrProvider: formData.ocrProvider,
         emailNotifications: formData.emailNotifications,
         webhookNotifications: formData.webhookNotifications,
-        // WhatsApp settings - Backend still functional, UI hidden
-        whatsappEnabled: formData.whatsappEnabled,
-        whatsappApproverNumbers: formData.whatsappApproverNumbers || undefined,
-        whatsappNotifyPlanillaCreated: formData.whatsappNotifyPlanillaCreated,
-        whatsappNotifyPlanillaApproved: formData.whatsappNotifyPlanillaApproved,
-        whatsappNotifyPlanillaRejected: formData.whatsappNotifyPlanillaRejected,
       }
 
       const response = await fetch('/api/settings', {
@@ -238,7 +144,6 @@ export default function AdminPage() {
   const tabs = [
     { id: 'gemini', name: 'Gemini AI', icon: '🤖', gradient: 'from-purple-500 to-indigo-500' },
     // WhatsApp tab hidden - UI only, backend still functional
-    // { id: 'whatsapp', name: 'WhatsApp', icon: '💬', gradient: 'from-green-500 to-emerald-600' },
     { id: 'sunat', name: 'SUNAT API', icon: '🔐', gradient: 'from-blue-600 to-indigo-600' },
     { id: 'google', name: 'Google Sheets', icon: '📊', gradient: 'from-green-500 to-emerald-500' },
     { id: 'aws', name: 'AWS Textract', icon: '☁️', gradient: 'from-orange-500 to-red-500' },
@@ -418,210 +323,6 @@ Analiza esta factura peruana y extrae:
                     <p className="text-[10px] text-gray-500 mt-1.5 bg-blue-50 border border-blue-200 rounded-lg p-2">
                       💡 <strong>Tip:</strong> Deja en blanco para usar el prompt por defecto optimizado para facturas peruanas SUNAT
                     </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* WhatsApp Notifications Tab - HIDDEN (UI only, backend still functional) */}
-          {false && activeTab === 'whatsapp' && (
-            <div className="space-y-3 animate-fade-in-up">
-              <div className="bg-white/80 backdrop-blur-sm rounded-xl p-4 border border-green-100 shadow-md">
-                <div className="flex items-start justify-between mb-3">
-                  <div>
-                    <h2 className="text-lg font-bold bg-gradient-to-r from-green-600 to-emerald-600 bg-clip-text text-transparent mb-1">
-                      💬 Notificaciones WhatsApp
-                    </h2>
-                    <p className="text-xs text-gray-600">Notifica automáticamente a usuarios sobre planillas de movilidad</p>
-                  </div>
-                </div>
-
-                {/* Estado de conexión */}
-                <div className="mb-4 p-3 rounded-lg border-2 bg-gradient-to-r from-green-50 to-emerald-50">
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="flex items-center gap-2">
-                      <div className={`w-3 h-3 rounded-full ${whatsappStatus?.whatsappConnected ? 'bg-green-500 animate-pulse' : 'bg-gray-400'}`}></div>
-                      <span className="text-sm font-bold text-gray-900">
-                        {whatsappStatus?.whatsappConnected ? '✅ Conectado' : '⚪ Desconectado'}
-                      </span>
-                    </div>
-                    {whatsappStatus?.whatsappPhoneNumber && (
-                      <span className="text-xs text-gray-600 bg-white px-2 py-1 rounded-lg border border-green-200">
-                        📱 {whatsappStatus.whatsappPhoneNumber}
-                      </span>
-                    )}
-                  </div>
-
-                  {whatsappStatus?.whatsappConnectedAt && (
-                    <p className="text-xs text-gray-600">
-                      Conectado el: {new Date(whatsappStatus.whatsappConnectedAt).toLocaleString('es-PE')}
-                    </p>
-                  )}
-                </div>
-
-                {/* QR Code o botón de conexión */}
-                {!whatsappStatus?.whatsappConnected && (
-                  <div className="mb-4 p-4 bg-gradient-to-br from-green-50 to-emerald-50 rounded-xl border-2 border-green-200">
-                    {whatsappStatus?.qrCode ? (
-                      <div className="text-center">
-                        <h3 className="text-sm font-bold text-gray-900 mb-3">
-                          📱 Escanea el código QR con WhatsApp
-                        </h3>
-                        <div className="inline-block p-3 bg-white rounded-xl shadow-lg border-2 border-green-300">
-                          <img
-                            src={whatsappStatus.qrCode}
-                            alt="QR Code"
-                            className="w-64 h-64 mx-auto"
-                          />
-                        </div>
-                        <p className="text-xs text-gray-600 mt-3">
-                          1. Abre WhatsApp en tu teléfono<br/>
-                          2. Ve a Configuración → Dispositivos vinculados<br/>
-                          3. Toca "Vincular un dispositivo"<br/>
-                          4. Escanea este código QR
-                        </p>
-                        <div className="flex items-center justify-center gap-2 mt-3">
-                          <div className="animate-spin h-4 w-4 border-2 border-green-500 border-t-transparent rounded-full"></div>
-                          <span className="text-xs text-green-700 font-semibold">
-                            Esperando conexión...
-                          </span>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="text-center">
-                        <h3 className="text-sm font-bold text-gray-900 mb-2">
-                          Conectar WhatsApp
-                        </h3>
-                        <p className="text-xs text-gray-600 mb-4">
-                          Conecta un número de WhatsApp para enviar notificaciones automáticas
-                        </p>
-                        <button
-                          type="button"
-                          onClick={handleConnectWhatsApp}
-                          disabled={connectingWhatsapp}
-                          className="px-6 py-3 bg-gradient-to-r from-green-500 to-emerald-600 text-white rounded-lg font-bold text-sm hover:from-green-600 hover:to-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-md hover:shadow-lg transform hover:scale-105"
-                        >
-                          {connectingWhatsapp ? (
-                            <span className="flex items-center gap-2">
-                              <div className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full"></div>
-                              Generando QR...
-                            </span>
-                          ) : (
-                            <span className="flex items-center gap-2">
-                              📱 Generar Código QR
-                            </span>
-                          )}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Mensajes de estado */}
-                {whatsappMessage && (
-                  <div className={`mb-4 p-3 rounded-lg border-2 text-sm font-semibold ${
-                    whatsappMessage.includes('Error')
-                      ? 'bg-red-50 border-red-500 text-red-700'
-                      : 'bg-green-50 border-green-500 text-green-700'
-                  }`}>
-                    {whatsappMessage}
-                  </div>
-                )}
-
-                {/* Configuración de notificaciones */}
-                <div className="space-y-3">
-                  <div className="bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg p-3 border border-green-200">
-                    <h3 className="font-bold text-gray-900 text-sm mb-3">⚙️ Configuración de Notificaciones</h3>
-
-                    <label className="flex items-center gap-2 cursor-pointer group mb-3">
-                      <input
-                        type="checkbox"
-                        checked={formData.whatsappEnabled}
-                        onChange={(e) => setFormData({ ...formData, whatsappEnabled: e.target.checked })}
-                        className="w-5 h-5 text-green-600 border-gray-300 rounded focus:ring-green-500"
-                        disabled={!whatsappStatus?.whatsappConnected}
-                      />
-                      <span className="text-sm text-gray-700 font-semibold group-hover:text-green-600 transition-colors">
-                        ✅ Activar notificaciones WhatsApp
-                      </span>
-                    </label>
-
-                    {!whatsappStatus?.whatsappConnected && (
-                      <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2 mb-3">
-                        ⚠️ Primero debes conectar WhatsApp para activar las notificaciones
-                      </p>
-                    )}
-
-                    <div className="space-y-2 pl-7">
-                      <label className="flex items-center gap-2 cursor-pointer group">
-                        <input
-                          type="checkbox"
-                          checked={formData.whatsappNotifyPlanillaCreated}
-                          onChange={(e) => setFormData({ ...formData, whatsappNotifyPlanillaCreated: e.target.checked })}
-                          className="w-4 h-4 text-green-600 border-gray-300 rounded focus:ring-green-500"
-                          disabled={!formData.whatsappEnabled}
-                        />
-                        <span className="text-xs text-gray-700 font-medium group-hover:text-green-600 transition-colors">
-                          🆕 Notificar cuando se crea una planilla
-                        </span>
-                      </label>
-
-                      <label className="flex items-center gap-2 cursor-pointer group">
-                        <input
-                          type="checkbox"
-                          checked={formData.whatsappNotifyPlanillaApproved}
-                          onChange={(e) => setFormData({ ...formData, whatsappNotifyPlanillaApproved: e.target.checked })}
-                          className="w-4 h-4 text-green-600 border-gray-300 rounded focus:ring-green-500"
-                          disabled={!formData.whatsappEnabled}
-                        />
-                        <span className="text-xs text-gray-700 font-medium group-hover:text-green-600 transition-colors">
-                          ✅ Notificar cuando se aprueba una planilla
-                        </span>
-                      </label>
-
-                      <label className="flex items-center gap-2 cursor-pointer group">
-                        <input
-                          type="checkbox"
-                          checked={formData.whatsappNotifyPlanillaRejected}
-                          onChange={(e) => setFormData({ ...formData, whatsappNotifyPlanillaRejected: e.target.checked })}
-                          className="w-4 h-4 text-green-600 border-gray-300 rounded focus:ring-green-500"
-                          disabled={!formData.whatsappEnabled}
-                        />
-                        <span className="text-xs text-gray-700 font-medium group-hover:text-green-600 transition-colors">
-                          ❌ Notificar cuando se rechaza una planilla
-                        </span>
-                      </label>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-bold text-gray-700 mb-2">
-                      📞 Números de Aprobadores (WhatsApp)
-                    </label>
-                    <input
-                      type="text"
-                      value={formData.whatsappApproverNumbers}
-                      onChange={(e) => setFormData({ ...formData, whatsappApproverNumbers: e.target.value })}
-                      className="w-full px-3 py-2 text-sm border-2 border-gray-200 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 text-gray-900 bg-white transition-all"
-                      placeholder="51968801771,51952393110"
-                      disabled={!formData.whatsappEnabled}
-                    />
-                    <p className="text-xs text-gray-500 mt-2">
-                      💡 Ingresa los números de WhatsApp de los aprobadores separados por comas.<br/>
-                      Formato: código de país + número (sin espacios ni símbolos)<br/>
-                      Ejemplo: <code className="bg-gray-100 px-1 py-0.5 rounded">51968801771,51952393110</code>
-                    </p>
-                  </div>
-
-                  <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-                    <h4 className="text-xs font-bold text-blue-900 mb-2">📋 Cómo funciona:</h4>
-                    <ul className="text-xs text-blue-800 space-y-1 list-disc list-inside">
-                      <li>Cuando un usuario crea una planilla, se envía WhatsApp a los aprobadores</li>
-                      <li>Cuando se aprueba/rechaza una planilla, se envía WhatsApp al usuario</li>
-                      <li>Los mensajes se envían automáticamente desde el número conectado</li>
-                      <li>Asegúrate de que el número tenga WhatsApp Business (recomendado)</li>
-                    </ul>
                   </div>
                 </div>
               </div>

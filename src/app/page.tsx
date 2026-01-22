@@ -937,6 +937,17 @@ export default function HomePage() {
     }
   }, [router])
 
+  // 🆕 Auto-seleccionar CAJA_CHICA para usuarios de tiendas cuando se abre el modal de detalle
+  useEffect(() => {
+    if (showPlanillaDetailModal && selectedPlanilla && session?.user?.role === 'USER_L1_TIENDAS') {
+      if (selectedPlanilla.estadoAprobacion === 'APROBADA' && !selectedPlanilla.aplicadaEn) {
+        // Auto-seleccionar CAJA_CHICA y cargar cajas chicas disponibles
+        setAssignDestinationType('CAJA_CHICA')
+        loadAvailableCajasChicas()
+      }
+    }
+  }, [showPlanillaDetailModal, selectedPlanilla, session?.user?.role])
+
   const loadInvoices = async () => {
     try {
       // 🆕 Incluir filtro de usuario y tipo de operación en la URL
@@ -1072,6 +1083,7 @@ export default function HomePage() {
   }
 
   // Cargar cajas chicas disponibles para asignación de planillas
+  // El filtro por CodLocal ya se aplica automáticamente en el API según el rol del usuario logueado
   const loadAvailableCajasChicas = async () => {
     try {
       setLoadingAvailableList(true)
@@ -2375,7 +2387,7 @@ export default function HomePage() {
                   ))}
                 </div>
 
-                {/* Botón Saldos Tiendas - Solo para CAJA_CHICA y roles con permisos */}
+                {/* Botón Tiendas - Solo para CAJA_CHICA y roles con permisos */}
                 {operationType === 'CAJA_CHICA' && ['SUPER_ADMIN', 'ORG_ADMIN', 'APROBADOR', 'STAFF'].includes(session?.user?.role || '') && (
                   <>
                     <div className="hidden sm:block w-px h-6 bg-slate-300" />
@@ -2389,7 +2401,7 @@ export default function HomePage() {
                           : 'bg-purple-100 text-purple-700 hover:bg-purple-200'
                       }`}
                     >
-                      💰 Saldos Tiendas
+                      🏪 Tiendas
                     </motion.button>
                   </>
                 )}
@@ -2470,7 +2482,7 @@ export default function HomePage() {
           </div>
         )}
 
-        {/* Panel de Saldos de Tiendas */}
+        {/* Panel de Tiendas */}
         <AnimatePresence>
           {showSaldosPanel && operationType === 'CAJA_CHICA' && (
             <motion.div
@@ -2490,8 +2502,8 @@ export default function HomePage() {
                       </svg>
                     </div>
                     <div>
-                      <h3 className="text-lg font-bold text-gray-900">Saldos de Tiendas</h3>
-                      <p className="text-xs text-gray-600">Gestión de saldos de caja chica por tienda</p>
+                      <h3 className="text-lg font-bold text-gray-900">🏪 Tiendas</h3>
+                      <p className="text-xs text-gray-600">Documentos aprobados por tienda</p>
                     </div>
                   </div>
                   <button
@@ -2600,77 +2612,29 @@ export default function HomePage() {
                               )}
                             </div>
                           </th>
+                          <th className="px-3 py-2 text-left font-semibold text-gray-700">
+                            CodLocal
+                          </th>
                           <th
                             className="px-3 py-2 text-left font-semibold text-gray-700 cursor-pointer hover:bg-purple-200 transition-colors"
                             onClick={() => {
-                              if (saldosSortColumn === 'codLocal') {
+                              if (saldosSortColumn === 'nroCajaChica') {
                                 setSaldosSortDirection(saldosSortDirection === 'asc' ? 'desc' : 'asc')
                               } else {
-                                setSaldosSortColumn('codLocal')
+                                setSaldosSortColumn('nroCajaChica')
                                 setSaldosSortDirection('asc')
                               }
                             }}
                           >
                             <div className="flex items-center gap-1">
-                              N° Caja
-                              {saldosSortColumn === 'codLocal' && (
+                              N° Caja Chica
+                              {saldosSortColumn === 'nroCajaChica' && (
                                 <span>{saldosSortDirection === 'asc' ? '↑' : '↓'}</span>
                               )}
                             </div>
                           </th>
-                          <th
-                            className="px-3 py-2 text-right font-semibold text-gray-700 cursor-pointer hover:bg-purple-200 transition-colors"
-                            onClick={() => {
-                              if (saldosSortColumn === 'montoAsignado') {
-                                setSaldosSortDirection(saldosSortDirection === 'asc' ? 'desc' : 'asc')
-                              } else {
-                                setSaldosSortColumn('montoAsignado')
-                                setSaldosSortDirection('asc')
-                              }
-                            }}
-                          >
-                            <div className="flex items-center justify-end gap-1">
-                              Monto Asignado
-                              {saldosSortColumn === 'montoAsignado' && (
-                                <span>{saldosSortDirection === 'asc' ? '↑' : '↓'}</span>
-                              )}
-                            </div>
-                          </th>
-                          <th
-                            className="px-3 py-2 text-right font-semibold text-gray-700 cursor-pointer hover:bg-purple-200 transition-colors"
-                            onClick={() => {
-                              if (saldosSortColumn === 'saldoActual') {
-                                setSaldosSortDirection(saldosSortDirection === 'asc' ? 'desc' : 'asc')
-                              } else {
-                                setSaldosSortColumn('saldoActual')
-                                setSaldosSortDirection('asc')
-                              }
-                            }}
-                          >
-                            <div className="flex items-center justify-end gap-1">
-                              Saldo Actual
-                              {saldosSortColumn === 'saldoActual' && (
-                                <span>{saldosSortDirection === 'asc' ? '↑' : '↓'}</span>
-                              )}
-                            </div>
-                          </th>
-                          <th
-                            className="px-3 py-2 text-left font-semibold text-gray-700 cursor-pointer hover:bg-purple-200 transition-colors"
-                            onClick={() => {
-                              if (saldosSortColumn === 'ultimaActualizacion') {
-                                setSaldosSortDirection(saldosSortDirection === 'asc' ? 'desc' : 'asc')
-                              } else {
-                                setSaldosSortColumn('ultimaActualizacion')
-                                setSaldosSortDirection('asc')
-                              }
-                            }}
-                          >
-                            <div className="flex items-center gap-1">
-                              Última Act.
-                              {saldosSortColumn === 'ultimaActualizacion' && (
-                                <span>{saldosSortDirection === 'asc' ? '↑' : '↓'}</span>
-                              )}
-                            </div>
+                          <th className="px-3 py-2 text-right font-semibold text-gray-700">
+                            Total Aprobado
                           </th>
                           {['SUPER_ADMIN', 'ORG_ADMIN', 'APROBADOR'].includes(session?.user?.role || '') && (
                             <th className="px-3 py-2 text-center font-semibold text-gray-700">Acciones</th>
@@ -2691,11 +2655,18 @@ export default function HomePage() {
                               if (!tiendaMatch && !emailMatch) return false
                             }
 
-                            // Filtro por sede
+                            // Filtro por sede (usando CodLocal)
+                            // LIMA: Casapalca(2), Jockey(3), MegaOly(7), MegaAza(8), SanMiguel(16), Primavera(20),
+                            //       StaAnita(36), PlzNorteAza(40), MallSur(48), PlzNorteOly(54), Puruchuco(57), Asia(61)
+                            // PROVINCIA: OpenPiura(24), Ica(29), Arequipa(32), Huanuco(38), RPPiura(43), Cusco(44),
+                            //            Pucallpa(46), Chiclayo(59), Lambramani(60), TrujilloOly(62), TrujilloPizarro(63)
                             if (saldosFiltroSede !== 'todas') {
-                              const sedeNombre = s.user?.sede?.nombre?.toLowerCase() || ''
-                              if (saldosFiltroSede === 'lima' && !sedeNombre.includes('lima')) return false
-                              if (saldosFiltroSede === 'provincia' && sedeNombre.includes('lima')) return false
+                              const codLocal = s.user?.sede?.codLocal || ''
+                              const codLocalNum = parseInt(codLocal) || 0
+                              const codLocalesLima = [2, 3, 7, 8, 16, 20, 36, 40, 48, 54, 57, 61]
+                              const esLima = codLocalesLima.includes(codLocalNum)
+                              if (saldosFiltroSede === 'lima' && !esLima) return false
+                              if (saldosFiltroSede === 'provincia' && esLima) return false
                             }
 
                             return true
@@ -2715,8 +2686,12 @@ export default function HomePage() {
                                 bVal = b.user?.sede?.nombre || ''
                                 break
                               case 'codLocal':
-                                aVal = a.codLocal || ''
-                                bVal = b.codLocal || ''
+                                aVal = a.user?.sede?.codLocal || ''
+                                bVal = b.user?.sede?.codLocal || ''
+                                break
+                              case 'nroCajaChica':
+                                aVal = a.nroCajaChica || 0
+                                bVal = b.nroCajaChica || 0
                                 break
                               case 'montoAsignado':
                                 aVal = a.montoAsignado || 0
@@ -2745,8 +2720,8 @@ export default function HomePage() {
 
                           return filtered.length === 0 ? (
                             <tr>
-                              <td colSpan={['SUPER_ADMIN', 'ORG_ADMIN', 'APROBADOR'].includes(session?.user?.role || '') ? 8 : 7} className="px-3 py-8 text-center text-gray-500">
-                                {saldos.length === 0 ? 'No hay saldos registrados' : 'No se encontraron resultados con los filtros aplicados'}
+                              <td colSpan={['SUPER_ADMIN', 'ORG_ADMIN', 'APROBADOR'].includes(session?.user?.role || '') ? 7 : 6} className="px-3 py-8 text-center text-gray-500">
+                                {saldos.length === 0 ? 'No hay tiendas registradas' : 'No se encontraron resultados con los filtros aplicados'}
                               </td>
                             </tr>
                           ) : filtered.map((saldo) => (
@@ -2754,59 +2729,20 @@ export default function HomePage() {
                               <td className="px-3 py-2 font-medium text-gray-900">{saldo.nombreTienda || 'Sin nombre'}</td>
                               <td className="px-3 py-2 text-gray-700 text-xs">{saldo.user?.email || '-'}</td>
                               <td className="px-3 py-2 text-gray-700">{saldo.user?.sede?.nombre || '-'}</td>
-                              <td className="px-3 py-2 text-gray-700">{saldo.codLocal || '-'}</td>
-                              <td className="px-3 py-2 text-right font-semibold text-blue-700">
-                                S/ {(saldo.montoAsignado || 0).toFixed(2)}
-                              </td>
+                              <td className="px-3 py-2 text-gray-700">{saldo.user?.sede?.codLocal || '-'}</td>
+                              <td className="px-3 py-2 text-gray-700 font-semibold">{saldo.nroCajaChica || '-'}</td>
                               <td className="px-3 py-2 text-right font-bold text-green-700">
-                                S/ {(saldo.saldoActual || 0).toFixed(2)}
-                              </td>
-                              <td className="px-3 py-2 text-gray-600 text-xs">
-                                {saldo.ultimaActualizacion ? new Date(saldo.ultimaActualizacion).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '-'}
+                                S/ {(saldo.totalAprobado || 0).toFixed(2)}
                               </td>
                               {['SUPER_ADMIN', 'ORG_ADMIN', 'APROBADOR'].includes(session?.user?.role || '') && (
                                 <td className="px-3 py-2">
-                                  <div className="flex items-center justify-center gap-1 flex-wrap">
-                                    {/* Botón Asignar (solo si no tiene monto asignado) */}
-                                    {(saldo.montoAsignado || 0) === 0 && (
-                                      <button
-                                        onClick={() => openSaldoModal(saldo, 'ASIGNAR')}
-                                        className="px-2 py-1 bg-green-100 text-green-700 rounded text-xs hover:bg-green-200 transition-colors font-semibold"
-                                        title="Asignar saldo inicial"
-                                      >
-                                        💵 Asignar
-                                      </button>
-                                    )}
-                                    {/* Botón Recargar (solo si ya tiene monto asignado) */}
-                                    {(saldo.montoAsignado || 0) > 0 && (
-                                      <button
-                                        onClick={() => openSaldoModal(saldo, 'RECARGAR')}
-                                        className="px-2 py-1 bg-blue-100 text-blue-700 rounded text-xs hover:bg-blue-200 transition-colors"
-                                        title="Recargar saldo"
-                                      >
-                                        ⬆️
-                                      </button>
-                                    )}
-                                    <button
-                                      onClick={() => openSaldoModal(saldo, 'AJUSTAR')}
-                                      className="px-2 py-1 bg-yellow-100 text-yellow-700 rounded text-xs hover:bg-yellow-200 transition-colors"
-                                      title="Ajustar saldo manualmente"
-                                    >
-                                      ⚙️
-                                    </button>
-                                    <button
-                                      onClick={() => loadHistorialSaldo(saldo)}
-                                      className="px-2 py-1 bg-gray-100 text-gray-700 rounded text-xs hover:bg-gray-200 transition-colors"
-                                      title="Ver historial de movimientos"
-                                    >
-                                      📋
-                                    </button>
+                                  <div className="flex items-center justify-center gap-1">
                                     <button
                                       onClick={() => loadDocumentosTienda(saldo)}
-                                      className="px-2 py-1 bg-purple-100 text-purple-700 rounded text-xs hover:bg-purple-200 transition-colors"
+                                      className="px-2 py-1 bg-purple-100 text-purple-700 rounded text-xs hover:bg-purple-200 transition-colors font-semibold"
                                       title="Ver documentos de esta tienda"
                                     >
-                                      📄
+                                      📄 Ver Documentos
                                     </button>
                                   </div>
                                 </td>
@@ -2819,35 +2755,48 @@ export default function HomePage() {
                   </div>
                 )}
 
-                {/* Resumen */}
-                {!loadingSaldos && saldos.length > 0 && (
-                  <div className="mt-4 p-3 bg-white rounded-lg border border-purple-200">
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-center">
-                      <div>
-                        <p className="text-xs text-gray-600 mb-1">Total Tiendas</p>
-                        <p className="text-lg font-bold text-gray-900">{saldos.length}</p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-gray-600 mb-1">Monto Total Asignado</p>
-                        <p className="text-lg font-bold text-blue-700">
-                          S/ {saldos.reduce((sum, s) => sum + (s.montoAsignado || 0), 0).toFixed(2)}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-gray-600 mb-1">Saldo Total Actual</p>
-                        <p className="text-lg font-bold text-green-700">
-                          S/ {saldos.reduce((sum, s) => sum + (s.saldoActual || 0), 0).toFixed(2)}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-gray-600 mb-1">Total Gastado</p>
-                        <p className="text-lg font-bold text-red-700">
-                          S/ {saldos.reduce((sum, s) => sum + ((s.montoAsignado || 0) - (s.saldoActual || 0)), 0).toFixed(2)}
-                        </p>
+                {/* Resumen - usa los mismos filtros aplicados a la tabla */}
+                {!loadingSaldos && saldos.length > 0 && (() => {
+                  // Aplicar los mismos filtros para calcular totales
+                  const saldosFiltrados = saldos.filter(s => {
+                    if (saldosFiltroCajaChica && s.codLocal !== saldosFiltroCajaChica) return false
+                    if (saldosFiltroTienda) {
+                      const tiendaMatch = s.nombreTienda === saldosFiltroTienda
+                      const emailMatch = s.user?.email === saldosFiltroTienda
+                      if (!tiendaMatch && !emailMatch) return false
+                    }
+                    if (saldosFiltroSede !== 'todas') {
+                      const codLocal = s.user?.sede?.codLocal || ''
+                      const codLocalNum = parseInt(codLocal) || 0
+                      const codLocalesLima = [2, 3, 7, 8, 16, 20, 36, 40, 48, 54, 57, 61]
+                      const esLima = codLocalesLima.includes(codLocalNum)
+                      if (saldosFiltroSede === 'lima' && !esLima) return false
+                      if (saldosFiltroSede === 'provincia' && esLima) return false
+                    }
+                    return true
+                  })
+
+                  const totalAprobadoFiltrado = saldosFiltrados.reduce((sum, s) => sum + (s.totalAprobado || 0), 0)
+                  const etiquetaFiltro = saldosFiltroSede === 'lima' ? 'Lima' :
+                                         saldosFiltroSede === 'provincia' ? 'Provincia' : 'Todas'
+
+                  return (
+                    <div className="mt-4 p-3 bg-white rounded-lg border border-purple-200">
+                      <div className="grid grid-cols-2 gap-3 text-center">
+                        <div>
+                          <p className="text-xs text-gray-600 mb-1">Tiendas Mostradas</p>
+                          <p className="text-lg font-bold text-gray-900">{saldosFiltrados.length}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-gray-600 mb-1">Total Aprobado ({etiquetaFiltro})</p>
+                          <p className="text-lg font-bold text-green-700">
+                            S/ {totalAprobadoFiltrado.toFixed(2)}
+                          </p>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                )}
+                  )
+                })()}
               </div>
             </motion.div>
           )}
@@ -4850,55 +4799,59 @@ export default function HomePage() {
                     <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
                     </svg>
-                    Asignar a Rendición o Caja Chica
+                    {session?.user?.role === 'USER_L1_TIENDAS' ? 'Asignar a Caja Chica' : 'Asignar a Rendición o Caja Chica'}
                   </h4>
 
                   <p className="text-sm text-gray-700 mb-4">
-                    Esta planilla está aprobada. Ahora puede asignarla a una rendición o caja chica.
+                    {session?.user?.role === 'USER_L1_TIENDAS'
+                      ? 'Esta planilla está aprobada. Ahora puede asignarla a su caja chica.'
+                      : 'Esta planilla está aprobada. Ahora puede asignarla a una rendición o caja chica.'}
                   </p>
 
-                  {/* Selector de tipo de operación */}
-                  <div className="mb-4">
-                    <label className="block text-sm font-semibold text-gray-700 mb-2">
-                      Tipo de operación:
-                    </label>
-                    <div className="flex gap-4">
-                      <label className="flex items-center gap-2 cursor-pointer">
-                        <input
-                          type="radio"
-                          name="assignDestinationType"
-                          value="RENDICION"
-                          checked={assignDestinationType === 'RENDICION'}
-                          onChange={(e) => {
-                            setAssignDestinationType(e.target.value as 'RENDICION')
-                            setAssignRendicionNumber('')
-                            loadAvailableRendiciones()
-                          }}
-                          className="w-4 h-4 text-indigo-600"
-                        />
-                        <span className="text-sm font-medium text-gray-700">Rendición</span>
+                  {/* Selector de tipo de operación - Solo mostrar si el usuario logueado NO es de tiendas */}
+                  {session?.user?.role !== 'USER_L1_TIENDAS' && (
+                    <div className="mb-4">
+                      <label className="block text-sm font-semibold text-gray-700 mb-2">
+                        Tipo de operación:
                       </label>
-                      <label className="flex items-center gap-2 cursor-pointer">
-                        <input
-                          type="radio"
-                          name="assignDestinationType"
-                          value="CAJA_CHICA"
-                          checked={assignDestinationType === 'CAJA_CHICA'}
-                          onChange={(e) => {
-                            setAssignDestinationType(e.target.value as 'CAJA_CHICA')
-                            setAssignCajaChicaNumber('')
-                            setAssignCodLocal('')
-                            loadAvailableCajasChicas()
-                          }}
-                          className="w-4 h-4 text-indigo-600"
-                        />
-                        <span className="text-sm font-medium text-gray-700">Caja Chica</span>
-                      </label>
+                      <div className="flex gap-4">
+                        <label className="flex items-center gap-2 cursor-pointer">
+                          <input
+                            type="radio"
+                            name="assignDestinationType"
+                            value="RENDICION"
+                            checked={assignDestinationType === 'RENDICION'}
+                            onChange={(e) => {
+                              setAssignDestinationType(e.target.value as 'RENDICION')
+                              setAssignRendicionNumber('')
+                              loadAvailableRendiciones()
+                            }}
+                            className="w-4 h-4 text-indigo-600"
+                          />
+                          <span className="text-sm font-medium text-gray-700">Rendición</span>
+                        </label>
+                        <label className="flex items-center gap-2 cursor-pointer">
+                          <input
+                            type="radio"
+                            name="assignDestinationType"
+                            value="CAJA_CHICA"
+                            checked={assignDestinationType === 'CAJA_CHICA'}
+                            onChange={(e) => {
+                              setAssignDestinationType(e.target.value as 'CAJA_CHICA')
+                              setAssignCajaChicaNumber('')
+                              setAssignCodLocal('')
+                              loadAvailableCajasChicas()
+                            }}
+                            className="w-4 h-4 text-indigo-600"
+                          />
+                          <span className="text-sm font-medium text-gray-700">Caja Chica</span>
+                        </label>
+                      </div>
                     </div>
-                  </div>
+                  )}
 
-                  {/* Select para rendición */}
-                  {assignDestinationType === 'RENDICION' && (
+                  {/* Select para rendición - Solo mostrar si el usuario logueado NO es de tiendas */}
+                  {assignDestinationType === 'RENDICION' && session?.user?.role !== 'USER_L1_TIENDAS' && (
                     <div className="mb-4">
                       <label className="block text-sm font-semibold text-gray-700 mb-2">
                         Seleccionar Rendición:
@@ -5513,13 +5466,19 @@ export default function HomePage() {
                       Guardar Cambios
                     </button>
                     <button
-                      onClick={() => setShowAssignToModal(true)}
+                      onClick={() => {
+                        // Para usuarios de tiendas, auto-seleccionar CAJA_CHICA
+                        if (session?.user?.role === 'USER_L1_TIENDAS') {
+                          setAssignToType('CAJA_CHICA')
+                        }
+                        setShowAssignToModal(true)
+                      }}
                       className="flex-1 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold py-3 px-4 rounded-xl hover:from-blue-700 hover:to-indigo-700 transition-all shadow-lg flex items-center justify-center gap-2"
                     >
                       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                       </svg>
-                      Asignar a Rendición/Caja
+                      {session?.user?.role === 'USER_L1_TIENDAS' ? 'Asignar a Caja Chica' : 'Asignar a Rendición/Caja'}
                     </button>
                   </div>
                 </div>
@@ -6064,6 +6023,9 @@ export default function HomePage() {
                           className="border-b border-purple-100 hover:bg-purple-100 cursor-pointer transition-colors"
                           onClick={async () => {
                             try {
+                              // Cerrar el modal de documentos primero
+                              setShowDocumentosTiendaModal(false)
+
                               // Cargar el documento completo con todos sus datos
                               const endpoint = doc.tipo === 'PLANILLA_MOVILIDAD'
                                 ? `/api/planillas-movilidad/${doc.id}`
@@ -6151,24 +6113,30 @@ export default function HomePage() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white p-6 rounded-t-2xl">
-              <h3 className="font-bold text-xl">Asignar Documento</h3>
-              <p className="text-sm text-white/80">Asignar a rendición o caja chica</p>
+              <h3 className="font-bold text-xl">
+                {session?.user?.role === 'USER_L1_TIENDAS' ? 'Asignar a Caja Chica' : 'Asignar Documento'}
+              </h3>
+              <p className="text-sm text-white/80">
+                {session?.user?.role === 'USER_L1_TIENDAS' ? 'Asignar documento a su caja chica' : 'Asignar a rendición o caja chica'}
+              </p>
             </div>
             <div className="p-6 space-y-4">
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">
-                  Tipo de Asignación
-                </label>
-                <select
-                  value={assignToType}
-                  onChange={(e) => setAssignToType(e.target.value as 'RENDICION' | 'CAJA_CHICA' | '')}
-                  className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl focus:border-indigo-500 text-gray-900 bg-white"
-                >
-                  <option value="">Seleccionar...</option>
-                  <option value="RENDICION">Rendición de Gastos</option>
-                  <option value="CAJA_CHICA">Caja Chica</option>
-                </select>
-              </div>
+              {session?.user?.role !== 'USER_L1_TIENDAS' && (
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    Tipo de Asignación
+                  </label>
+                  <select
+                    value={assignToType}
+                    onChange={(e) => setAssignToType(e.target.value as 'RENDICION' | 'CAJA_CHICA' | '')}
+                    className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl focus:border-indigo-500 text-gray-900 bg-white"
+                  >
+                    <option value="">Seleccionar...</option>
+                    <option value="RENDICION">Rendición de Gastos</option>
+                    <option value="CAJA_CHICA">Caja Chica</option>
+                  </select>
+                </div>
+              )}
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-2">
                   Número
