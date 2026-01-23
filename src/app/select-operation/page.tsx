@@ -157,7 +157,7 @@ export default function SelectOperationPage() {
   const aprobacionIndex = 4
 
   if (canSeeRendiciones) {
-    const currentIndex = nextRefIndex++
+    nextRefIndex++
     options.push(
       <button
         key="rendicion"
@@ -212,7 +212,7 @@ export default function SelectOperationPage() {
   }
 
   if (canSeeCajasChicas) {
-    const currentIndex = nextRefIndex++
+    nextRefIndex++
     options.push(
       <button
         key="caja-chica"
@@ -267,7 +267,7 @@ export default function SelectOperationPage() {
   }
 
   if (canSeePlanillas) {
-    const currentIndex = nextRefIndex++
+    nextRefIndex++
     options.push(
       <button
         key="planilla"
@@ -322,7 +322,7 @@ export default function SelectOperationPage() {
   }
 
   if (canSeeGastosReparables) {
-    const currentIndex = nextRefIndex++
+    nextRefIndex++
     options.push(
       <button
         key="reparable"
@@ -377,7 +377,7 @@ export default function SelectOperationPage() {
   }
 
   if (canSeeAprobacion) {
-    const currentIndex = nextRefIndex++
+    nextRefIndex++
     options.push(
       <button
         key="aprobacion"

@@ -261,7 +261,7 @@ export class SqlServerService {
         console.warn(`   El documento requiere revisión manual para completar estos campos`)
       }
 
-      const result = await pool
+      await pool
         .request()
         .input('ID', sql.NVarChar(255), invoice.id)
         .input('Fecha', sql.DateTime, invoice.invoiceDate)
@@ -810,7 +810,7 @@ export class SqlServerService {
         console.warn(`   El documento requiere revisión manual para completar estos campos`)
       }
 
-      const result = await pool
+      await pool
         .request()
         .input('ID', sql.NVarChar(255), invoice.id)
         .input('Fecha', sql.DateTime, invoice.invoiceDate)

@@ -81,7 +81,6 @@ export class VisionService {
         const line = lines[i]
         const lineLower = line.toLowerCase()
         const nextLine = i + 1 < lines.length ? lines[i + 1] : ''
-        const prevLine = i > 0 ? lines[i - 1] : ''
         // Buscar en las siguientes 10 líneas para números (aumentado de 5 a 10)
         const next10Lines = lines.slice(i + 1, i + 11).join(' ')
         // Buscar en líneas anteriores para contexto

@@ -151,7 +151,7 @@ export class TextractService {
     }
 
     // Match keys with values
-    for (const [keyId, keyBlock] of keyMap.entries()) {
+    for (const [, keyBlock] of keyMap.entries()) {
       const valueBlock = this.getValueBlock(keyBlock, valueMap)
       const key = this.getText(keyBlock, blockMap)
       const value = valueBlock ? this.getText(valueBlock, blockMap) : ''
