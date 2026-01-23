@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { Prisma, InvoiceStatus, OperationType } from '@prisma/client'
 import { SqlServerService } from '@/services/sqlserver'
 import { decrypt } from '@/lib/encryption'
 
@@ -21,7 +22,7 @@ export async function GET(request: NextRequest) {
     const userId = searchParams.get('userId') // 🆕 Filtro por usuario
     const tipoOperacion = searchParams.get('tipoOperacion') // 🆕 Filtro por tipo de operación
 
-    const where: any = {
+    const where: Prisma.InvoiceWhereInput = {
       organizationId: session.user.organizationId,
     }
 
@@ -39,12 +40,12 @@ export async function GET(request: NextRequest) {
     }
 
     if (status) {
-      where.status = status
+      where.status = status as InvoiceStatus
     }
 
     // Filtrar por tipo de operación
     if (tipoOperacion) {
-      where.tipoOperacion = tipoOperacion
+      where.tipoOperacion = tipoOperacion as OperationType
     }
 
     const [invoices, total] = await Promise.all([

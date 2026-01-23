@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { Prisma, InvoiceStatus } from '@prisma/client'
 
 /**
  * API PÚBLICA - Listar Facturas
@@ -50,12 +51,12 @@ export async function GET(request: NextRequest) {
     const endDate = searchParams.get('endDate') // YYYY-MM-DD
 
     // Construir filtros
-    const where: any = {
+    const where: Prisma.InvoiceWhereInput = {
       organizationId: validKey.orgId,
     }
 
     if (status) {
-      where.status = status
+      where.status = status as InvoiceStatus
     }
 
     if (startDate || endDate) {

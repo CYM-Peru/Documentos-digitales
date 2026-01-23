@@ -62,7 +62,7 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json()
 
-    const data: any = {}
+    const data: Record<string, unknown> = {}
 
     // AWS Textract settings
     if (body.awsAccessKey !== undefined) {

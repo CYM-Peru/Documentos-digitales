@@ -77,13 +77,13 @@ export async function PATCH(
 
     const body = await request.json()
 
-    const updateData: any = {}
+    const updateData: Record<string, unknown> = {}
 
     // Campos actualizables
     if (body.tipoOperacion !== undefined) updateData.tipoOperacion = body.tipoOperacion
     if (body.nroRendicion !== undefined) updateData.nroRendicion = body.nroRendicion
     if (body.nroCajaChica !== undefined) updateData.nroCajaChica = body.nroCajaChica
-    if (body.observaciones !== undefined) updateData.observaciones = body.observaciones
+    if (body.comentariosAprobacion !== undefined) updateData.comentariosAprobacion = body.comentariosAprobacion
 
     const planilla = await prisma.gastoReparablePlanilla.update({
       where: { id: params.id },

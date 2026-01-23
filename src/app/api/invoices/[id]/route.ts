@@ -108,7 +108,7 @@ export async function PATCH(
     } = body
 
     // Preparar datos para actualizar en PostgreSQL
-    const updateData: any = {}
+    const updateData: Record<string, unknown> = {}
 
     // Campos de gestión (sanitizados para prevenir XSS)
     if (observacion !== undefined) updateData.observacion = sanitizeText(observacion)

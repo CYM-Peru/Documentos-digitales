@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { Prisma } from '@prisma/client'
 import { CorrelativoService } from '@/services/correlativo'
 import { PlanillaEmailService } from '@/services/planilla-email'
 import { parseDateLocal } from '@/lib/dates'
@@ -31,7 +32,7 @@ export async function GET(request: NextRequest) {
     // USER_L1, USER_L1_TIENDAS y USER_L2 solo ven sus propias planillas
     const canViewAll = (ROLES_VIEW_ALL as readonly string[]).includes(session.user.role)
 
-    const whereClause: any = {
+    const whereClause: Prisma.MovilidadPlanillaWhereInput = {
       organizationId: session.user.organizationId,
     }
 

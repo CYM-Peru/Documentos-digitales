@@ -3,7 +3,7 @@
  * Reduce el uso de `any` y mejora la seguridad de tipos
  */
 
-import { APPROVAL_STATUS, INVOICE_STATUS } from '@/lib/constants'
+import { INVOICE_STATUS } from '@/lib/constants'
 
 // ============ PAGINACIÓN ============
 

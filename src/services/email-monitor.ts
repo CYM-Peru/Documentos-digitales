@@ -1,5 +1,5 @@
 import Imap from 'imap'
-import { simpleParser, ParsedMail, Attachment } from 'mailparser'
+import { simpleParser, ParsedMail } from 'mailparser'
 import { promisify } from 'util'
 
 /**

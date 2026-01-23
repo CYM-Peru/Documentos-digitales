@@ -8,7 +8,6 @@ import CameraCapture from '@/components/CameraCapture'
 import MobileCameraCapture from '@/components/MobileCameraCapture'
 import MultiUploadProgress from '@/components/MultiUploadProgress'
 import LogoutAnimation from '@/components/LogoutAnimation'
-import TimeBasedBackground from '@/components/TimeBasedBackground'
 import MovilidadForm from '@/components/MovilidadForm'
 import GastoReparableForm from '@/components/GastoReparableForm'
 import { useIsMobile } from '@/hooks/useIsMobile'
@@ -16,7 +15,6 @@ import { useTimeOfDay } from '@/hooks/useTimeOfDay'
 import { useNotifications } from '@/hooks/useNotifications'
 import { FadeIn, SlideUp, ScaleIn, AnimatedCard } from '@/components/animations'
 import { motion, AnimatePresence } from 'framer-motion'
-import gsap from 'gsap'
 
 interface Invoice {
   id: string
