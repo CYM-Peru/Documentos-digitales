@@ -88,7 +88,7 @@ export class AlertSystem {
         daysSinceCreated: Math.floor(
           (Date.now() - inv.createdAt.getTime()) / (1000 * 60 * 60 * 24)
         ),
-        emailSent: false, // TODO: Implementar tracking de emails enviados
+        emailSent: false, // FUTURE: Agregar campo emailXmlSolicitado en Invoice para tracking
       }))
     } catch (error) {
       console.error('❌ Error buscando facturas sin XML:', error)

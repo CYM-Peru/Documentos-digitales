@@ -4,6 +4,8 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { Prisma } from '@prisma/client'
+import { SqlServerService } from '@/services/sqlserver'
+import { decrypt } from '@/lib/encryption'
 
 /**
  * GET /api/planillas-movilidad/[id]
@@ -136,11 +138,12 @@ export async function PUT(
       let totalDia = 0
 
       if (gastos && gastos.length > 0) {
-        totalViaje = gastos.reduce((sum: number, g: any) => sum + (g.montoViaje || 0), 0)
-        totalDia = gastos.reduce((sum: number, g: any) => sum + (g.montoDia || 0), 0)
+        // 🔧 Redondeo para evitar errores de punto flotante en dinero
+        totalViaje = Math.round(gastos.reduce((sum: number, g: any) => sum + (g.montoViaje || 0), 0) * 100) / 100
+        totalDia = Math.round(gastos.reduce((sum: number, g: any) => sum + (g.montoDia || 0), 0) * 100) / 100
       }
 
-      const totalGeneral = totalViaje + totalDia
+      const totalGeneral = Math.round((totalViaje + totalDia) * 100) / 100
 
       return await tx.movilidadPlanilla.update({
         where: { id },
@@ -161,17 +164,21 @@ export async function PUT(
           comentariosAprobacion: null,
           camposConError: Prisma.JsonNull,
           gastos: {
-            create: gastos.map((g: any) => ({
-              fechaGasto: parseDateLocal(g.fechaGasto),
-              motivo: g.motivo || null,
-              origen: g.origen || null,
-              destino: g.destino || null,
-              montoViaje: g.montoViaje || 0,
-              montoDia: 0,
-              dia: new Date(g.fechaGasto).getDate().toString(),
-              mes: (new Date(g.fechaGasto).getMonth() + 1).toString(),
-              anio: new Date(g.fechaGasto).getFullYear().toString(),
-            })),
+            create: gastos.map((g: any) => {
+              // 🔧 Parse fecha una sola vez (era 3 veces antes)
+              const fecha = g.fechaGasto ? new Date(g.fechaGasto) : new Date()
+              return {
+                fechaGasto: parseDateLocal(g.fechaGasto),
+                motivo: g.motivo || null,
+                origen: g.origen || null,
+                destino: g.destino || null,
+                montoViaje: g.montoViaje || 0,
+                montoDia: 0,
+                dia: fecha.getDate().toString(),
+                mes: (fecha.getMonth() + 1).toString(),
+                anio: fecha.getFullYear().toString(),
+              }
+            }),
           },
         },
         include: {
@@ -233,7 +240,41 @@ export async function DELETE(
       return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
     }
 
-    // Eliminar planilla (los gastos se eliminan en cascada por la relación)
+    // 🔧 Si la planilla estaba APROBADA, también eliminar de SQL Server
+    if (planilla.estadoAprobacion === 'APROBADA') {
+      try {
+        const settings = await prisma.organizationSettings.findFirst({
+          where: {
+            organizationId: session.user.organizationId,
+            sqlServerEnabled: true,
+          },
+        })
+
+        if (settings?.sqlServerHost) {
+          const sqlService = new SqlServerService({
+            server: decrypt(settings.sqlServerHost),
+            database: settings.sqlServerDatabase!,
+            user: decrypt(settings.sqlServerUser!),
+            password: decrypt(settings.sqlServerPassword!),
+            port: settings.sqlServerPort || 1433,
+            encrypt: settings.sqlServerEncrypt,
+            trustServerCertificate: settings.sqlServerTrustCert,
+          })
+
+          try {
+            await sqlService.deletePlanillaMovilidad(id, planilla.tipoOperacion || undefined)
+            console.log(`🗑️ Planilla ${id} eliminada de SQL Server`)
+          } finally {
+            await sqlService.close()
+          }
+        }
+      } catch (sqlError: any) {
+        console.error('⚠️ Error eliminando de SQL Server (continuando):', sqlError.message)
+        // No fallamos la operación, pero lo registramos
+      }
+    }
+
+    // Eliminar planilla de PostgreSQL (los gastos se eliminan en cascada)
     await prisma.movilidadPlanilla.delete({
       where: { id },
     })

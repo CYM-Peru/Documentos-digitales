@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { MovilidadGasto } from '@prisma/client'
 import { SqlServerService } from '@/services/sqlserver'
 import { decrypt } from '@/lib/encryption'
 import { PlanillaEmailService } from '@/services/planilla-email'
@@ -157,143 +158,175 @@ export async function POST(
       )
     }
 
-    // Si el usuario es USER_L1_TIENDAS, verificar y descontar saldo
+    // ═══════════════════════════════════════════════════════════════════════════
+    // 🔒 TRANSACCIÓN ATÓMICA: Validar saldo + Aprobar + Descontar
+    // Esto previene race conditions cuando dos aprobaciones ocurren simultáneamente
+    // ═══════════════════════════════════════════════════════════════════════════
+
+    let planillaActualizada: any
+
     if (userCreador.role === 'USER_L1_TIENDAS') {
-      // Buscar el saldo de caja chica del usuario
-      const saldoCajaChica = await prisma.saldoCajaChica.findUnique({
-        where: { userId: planilla.userId },
-      })
-
-      if (!saldoCajaChica) {
-        return NextResponse.json(
-          {
-            error: 'El usuario no tiene un saldo de caja chica asignado',
-            detalles: {
-              usuarioNombre: userCreador.name || userCreador.email,
-              rol: userCreador.role,
-            }
-          },
-          { status: 400 }
-        )
-      }
-
-      // Verificar que hay saldo suficiente
-      const montoRequerido = planilla.totalGeneral
-      const saldoDisponible = saldoCajaChica.saldoActual
-
-      if (saldoDisponible < montoRequerido) {
-        return NextResponse.json(
-          {
-            error: 'Saldo insuficiente para aprobar esta planilla',
-            detalles: {
-              saldoActual: saldoDisponible,
-              montoRequerido: montoRequerido,
-              faltante: montoRequerido - saldoDisponible,
-              usuarioNombre: userCreador.name || userCreador.email,
-              nroPlanilla: planilla.nroPlanilla,
-            }
-          },
-          { status: 400 }
-        )
-      }
-    }
-
-    // APROBAR - Actualizar PostgreSQL y enviar a SQL Server
-    const planillaActualizada = await prisma.movilidadPlanilla.update({
-      where: { id },
-      data: {
-        estadoAprobacion: 'APROBADA',
-        aprobadoPorId: session.user.id,
-        aprobadoEn: new Date(),
-        comentariosAprobacion: comentarios || null,
-      },
-      include: {
-        gastos: true,
-        user: {
-          select: {
-            name: true,
-            email: true,
-            phone: true,
-            role: true,
-            sede: {
-              select: {
-                codLocal: true,
-                nombre: true,
-              },
-            },
-          },
-        },
-        aprobadoPor: {
-          select: {
-            name: true,
-            email: true,
-          },
-        },
-      },
-    })
-
-    // Si el usuario es USER_L1_TIENDAS, descontar el saldo
-    if (planillaActualizada.user.role === 'USER_L1_TIENDAS') {
+      // Para usuarios de tienda: TODO en una sola transacción
       try {
-        // Obtener el saldo actual nuevamente dentro de una transacción
-        await prisma.$transaction(async (tx) => {
-          const saldoActual = await tx.saldoCajaChica.findUnique({
-            where: { userId: planillaActualizada.userId },
+        planillaActualizada = await prisma.$transaction(async (tx) => {
+          // 1️⃣ Obtener saldo con "lock" implícito (primera lectura en transacción)
+          const saldoCajaChica = await tx.saldoCajaChica.findUnique({
+            where: { userId: planilla.userId },
           })
 
-          if (!saldoActual) {
-            throw new Error('Saldo de caja chica no encontrado')
+          if (!saldoCajaChica) {
+            throw new Error(`SALDO_NO_ENCONTRADO|${JSON.stringify({
+              usuarioNombre: userCreador.name || userCreador.email,
+              rol: userCreador.role,
+            })}`)
           }
 
-          const saldoAnterior = saldoActual.saldoActual
-          const montoDescuento = planillaActualizada.totalGeneral
-          const saldoNuevo = saldoAnterior - montoDescuento
+          // 2️⃣ Validar saldo suficiente DENTRO de la transacción
+          const montoRequerido = planilla.totalGeneral
+          const saldoDisponible = saldoCajaChica.saldoActual
 
-          // Actualizar el saldo
+          if (saldoDisponible < montoRequerido) {
+            throw new Error(`SALDO_INSUFICIENTE|${JSON.stringify({
+              saldoActual: saldoDisponible,
+              montoRequerido: montoRequerido,
+              faltante: Math.round((montoRequerido - saldoDisponible) * 100) / 100,
+              usuarioNombre: userCreador.name || userCreador.email,
+              nroPlanilla: planilla.nroPlanilla,
+            })}`)
+          }
+
+          // 3️⃣ Aprobar la planilla
+          const planillaAprobada = await tx.movilidadPlanilla.update({
+            where: { id },
+            data: {
+              estadoAprobacion: 'APROBADA',
+              aprobadoPorId: session.user.id,
+              aprobadoEn: new Date(),
+              comentariosAprobacion: comentarios || null,
+            },
+            include: {
+              gastos: true,
+              user: {
+                select: {
+                  name: true,
+                  email: true,
+                  phone: true,
+                  role: true,
+                  sede: {
+                    select: {
+                      codLocal: true,
+                      nombre: true,
+                    },
+                  },
+                },
+              },
+              aprobadoPor: {
+                select: {
+                  name: true,
+                  email: true,
+                },
+              },
+            },
+          })
+
+          // 4️⃣ Descontar saldo
+          const saldoAnterior = saldoCajaChica.saldoActual
+          const montoDescuento = planillaAprobada.totalGeneral
+          const saldoNuevo = Math.round((saldoAnterior - montoDescuento) * 100) / 100 // Redondear a 2 decimales
+
           await tx.saldoCajaChica.update({
-            where: { userId: planillaActualizada.userId },
+            where: { userId: planillaAprobada.userId },
             data: {
               saldoActual: saldoNuevo,
             },
           })
 
-          // Crear el movimiento de saldo
+          // 5️⃣ Crear movimiento de saldo
           await tx.movimientoSaldo.create({
             data: {
               tipo: 'DESCUENTO_PLANILLA',
               monto: -montoDescuento,
               saldoAnterior: saldoAnterior,
               saldoNuevo: saldoNuevo,
-              referenciaId: planillaActualizada.id,
+              referenciaId: planillaAprobada.id,
               referenciaTipo: 'PLANILLA_MOVILIDAD',
-              descripcion: `Planilla ${planillaActualizada.nroPlanilla} aprobada`,
-              saldoId: saldoActual.id,
+              descripcion: `Planilla ${planillaAprobada.nroPlanilla} aprobada`,
+              saldoId: saldoCajaChica.id,
               realizadoPorId: session.user.id,
             },
           })
 
-          console.log(`💰 Saldo descontado: ${montoDescuento} (Saldo anterior: ${saldoAnterior}, Saldo nuevo: ${saldoNuevo})`)
+          console.log(`💰 Saldo descontado atómicamente: ${montoDescuento} (Anterior: ${saldoAnterior}, Nuevo: ${saldoNuevo})`)
+
+          return planillaAprobada
+        }, {
+          // Configuración de transacción para evitar race conditions
+          isolationLevel: 'Serializable', // Máximo aislamiento
+          timeout: 10000, // 10 segundos máximo
         })
       } catch (error: any) {
-        console.error('Error al descontar saldo:', error)
-        // Si falla el descuento, revertir la aprobación
-        await prisma.movilidadPlanilla.update({
-          where: { id },
-          data: {
-            estadoAprobacion: 'PENDIENTE_APROBACION',
-            aprobadoPorId: null,
-            aprobadoEn: null,
-            comentariosAprobacion: null,
-          },
-        })
+        console.error('Error en transacción de aprobación:', error.message)
+
+        // Parsear errores conocidos
+        if (error.message.startsWith('SALDO_NO_ENCONTRADO|')) {
+          const detalles = JSON.parse(error.message.split('|')[1])
+          return NextResponse.json(
+            { error: 'El usuario no tiene un saldo de caja chica asignado', detalles },
+            { status: 400 }
+          )
+        }
+
+        if (error.message.startsWith('SALDO_INSUFICIENTE|')) {
+          const detalles = JSON.parse(error.message.split('|')[1])
+          return NextResponse.json(
+            { error: 'Saldo insuficiente para aprobar esta planilla', detalles },
+            { status: 400 }
+          )
+        }
+
+        // Error genérico de transacción (puede ser por conflicto de concurrencia)
         return NextResponse.json(
           {
-            error: 'Error al descontar el saldo de caja chica',
-            detalles: error.message,
+            error: 'Error al procesar la aprobación. Por favor intente nuevamente.',
+            detalles: error.message
           },
           { status: 500 }
         )
       }
+    } else {
+      // Para otros usuarios: Aprobación sin manejo de saldo
+      planillaActualizada = await prisma.movilidadPlanilla.update({
+        where: { id },
+        data: {
+          estadoAprobacion: 'APROBADA',
+          aprobadoPorId: session.user.id,
+          aprobadoEn: new Date(),
+          comentariosAprobacion: comentarios || null,
+        },
+        include: {
+          gastos: true,
+          user: {
+            select: {
+              name: true,
+              email: true,
+              phone: true,
+              role: true,
+              sede: {
+                select: {
+                  codLocal: true,
+                  nombre: true,
+                },
+              },
+            },
+          },
+          aprobadoPor: {
+            select: {
+              name: true,
+              email: true,
+            },
+          },
+        },
+      })
     }
 
     // Obtener configuración de SQL Server
@@ -378,7 +411,7 @@ export async function POST(
               ? ('CAJA_CHICA' as const)
               : undefined,
           codLocal: userCodLocal, // CodLocal de la sede del usuario
-          gastos: planillaActualizada.gastos.map((g) => ({
+          gastos: planillaActualizada.gastos.map((g: MovilidadGasto) => ({
             fechaGasto: g.fechaGasto || undefined,
             dia: g.dia || undefined,
             mes: g.mes || undefined,

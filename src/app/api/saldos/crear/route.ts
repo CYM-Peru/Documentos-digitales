@@ -1,9 +1,8 @@
 import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
-import { PrismaClient, TipoMovimientoSaldo } from '@prisma/client'
-
-const prisma = new PrismaClient()
+import { prisma } from '@/lib/prisma'
+import { TipoMovimientoSaldo } from '@prisma/client'
 
 // POST: Crear saldo inicial para un usuario de tienda (solo STAFF/ADMIN)
 export async function POST(request: Request) {

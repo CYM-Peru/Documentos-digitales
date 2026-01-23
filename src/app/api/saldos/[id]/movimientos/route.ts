@@ -1,9 +1,8 @@
 import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
-import { PrismaClient, TipoMovimientoSaldo, Prisma } from '@prisma/client'
-
-const prisma = new PrismaClient()
+import { prisma } from '@/lib/prisma'
+import { TipoMovimientoSaldo, Prisma } from '@prisma/client'
 
 // GET: Historial de movimientos del saldo con filtros
 export async function GET(
@@ -79,9 +78,9 @@ export async function GET(
       }
     }
 
-    // Configurar paginación
-    const take = limit ? parseInt(limit) : undefined
-    const skip = offset ? parseInt(offset) : undefined
+    // 🔧 Configurar paginación con validación
+    const take = limit ? Math.min(100, Math.max(1, parseInt(limit, 10) || 50)) : 50
+    const skip = offset ? Math.max(0, parseInt(offset, 10) || 0) : 0
 
     // Obtener movimientos con filtros
     const [movimientos, total] = await Promise.all([

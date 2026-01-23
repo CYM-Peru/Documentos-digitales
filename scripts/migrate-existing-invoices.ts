@@ -53,7 +53,7 @@ async function migrateInvoices() {
           invoiceDate: comprobante.fechaEmision ? new Date(comprobante.fechaEmision) : null,
 
           subtotal: montos.subtotal,
-          igvTasa: montos.igv?.tasa || 18,
+          igvTasa: montos.igv?.tasa ?? 18,
           igvMonto: montos.igv?.monto,
           totalAmount: montos.importeTotal,
           taxAmount: montos.igv?.monto,

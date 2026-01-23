@@ -1,11 +1,9 @@
 import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
-import { PrismaClient } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
 import { SqlServerService } from '@/services/sqlserver'
 import { decrypt } from '@/lib/encryption'
-
-const prisma = new PrismaClient()
 
 export async function GET() {
   try {
@@ -79,61 +77,90 @@ export async function GET() {
         orderBy: { nombreTienda: 'asc' }
       })
 
-      // Calcular totalAprobado y obtener números de cajas chicas para cada tienda
+      // 🔧 OPTIMIZADO: Batch queries en lugar de N+1
+      // Obtener todos los userIds de una vez
+      const userIds = saldos.map(s => s.userId)
+
+      // Una sola query agrupada para planillas de movilidad
+      const totalesPlanillas = await prisma.movilidadPlanilla.groupBy({
+        by: ['userId'],
+        where: {
+          userId: { in: userIds },
+          estadoAprobacion: 'APROBADA'
+        },
+        _sum: { totalGeneral: true }
+      })
+
+      // Una sola query agrupada para gastos reparables
+      const totalesGastos = await prisma.gastoReparablePlanilla.groupBy({
+        by: ['userId'],
+        where: {
+          userId: { in: userIds },
+          estadoAprobacion: 'APROBADA'
+        },
+        _sum: { totalGeneral: true }
+      })
+
+      // Crear mapas para lookup rápido O(1)
+      const planillasMap = new Map(totalesPlanillas.map(t => [t.userId, t._sum.totalGeneral || 0]))
+      const gastosMap = new Map(totalesGastos.map(t => [t.userId, t._sum.totalGeneral || 0]))
+
+      // Obtener cajas chicas en batch desde SQL Server
+      const cajasChicasMap = new Map<string, string>()
       const sqlService = getSqlService()
-      const saldosConTotal = await Promise.all(
-        saldos.map(async (saldo) => {
-          // Sumar planillas de movilidad aprobadas
-          const totalPlanillas = await prisma.movilidadPlanilla.aggregate({
-            where: {
-              userId: saldo.userId,
-              estadoAprobacion: 'APROBADA'
-            },
-            _sum: { totalGeneral: true }
-          })
-
-          // Sumar gastos reparables aprobados
-          const totalGastos = await prisma.gastoReparablePlanilla.aggregate({
-            where: {
-              userId: saldo.userId,
-              estadoAprobacion: 'APROBADA'
-            },
-            _sum: { totalGeneral: true }
-          })
-
-          const totalAprobado = (totalPlanillas._sum.totalGeneral || 0) + (totalGastos._sum.totalGeneral || 0)
-
-          // Obtener números de cajas chicas abiertas de SQL Server
-          let nrosCajasChicas: string | null = null
-          const codLocal = saldo.user?.sede?.codLocal
-          if (codLocal && sqlService) {
-            try {
-              const cajasChicas = await sqlService.getCajasChicasByCodLocal(codLocal, true)
-              if (cajasChicas.length > 0) {
-                // Si hay múltiples cajas, unirlas con " - "
-                nrosCajasChicas = cajasChicas.map(cc => cc.NroRend).join(' - ')
-              }
-            } catch (err) {
-              console.error(`Error obteniendo caja chica para CodLocal ${codLocal}:`, err)
-            }
-          }
-
-          return {
-            ...saldo,
-            totalAprobado,
-            nroCajaChica: nrosCajasChicas
-          }
-        })
-      )
-
-      // Cerrar conexión SQL Server si existe
       if (sqlService) {
         try {
-          await sqlService.close()
-        } catch (e) {
-          // Ignorar errores al cerrar
+          // Recopilar todos los codLocals únicos (como strings)
+          const codLocalStrings = [...new Set(
+            saldos
+              .map(s => s.user?.sede?.codLocal)
+              .filter((cl): cl is string => cl != null && cl !== '')
+          )]
+
+          // Convertir a números para la query SQL
+          const codLocalsNumeros = codLocalStrings.map(cl => parseInt(cl, 10)).filter(n => !isNaN(n))
+
+          // Una sola query para todas las cajas chicas abiertas
+          if (codLocalsNumeros.length > 0) {
+            const todasLasCajas = await sqlService.getCajasChicasByCodLocals(codLocalsNumeros, true)
+            // Agrupar por codLocal (guardamos como string para el lookup)
+            for (const caja of todasLasCajas) {
+              const codLocalKey = String(caja.CodLocal)
+              const nroRend = String(caja.NroRend)
+              const existing = cajasChicasMap.get(codLocalKey) || ''
+              cajasChicasMap.set(
+                codLocalKey,
+                existing ? `${existing} - ${nroRend}` : nroRend
+              )
+            }
+          }
+        } catch (err) {
+          console.error('Error obteniendo cajas chicas en batch:', err)
+        } finally {
+          // Siempre cerrar conexión
+          try {
+            await sqlService.close()
+          } catch (e) {
+            // Ignorar errores al cerrar
+          }
         }
       }
+
+      // Mapear resultados sin queries adicionales
+      const saldosConTotal = saldos.map((saldo) => {
+        const totalPlanillas = planillasMap.get(saldo.userId) || 0
+        const totalGastosR = gastosMap.get(saldo.userId) || 0
+        const totalAprobado = totalPlanillas + totalGastosR
+
+        const codLocal = saldo.user?.sede?.codLocal
+        const nroCajaChica = codLocal ? cajasChicasMap.get(codLocal) || null : null
+
+        return {
+          ...saldo,
+          totalAprobado,
+          nroCajaChica
+        }
+      })
 
       return NextResponse.json(saldosConTotal)
     } else if (session.user.role === 'USER_L1_TIENDAS') {

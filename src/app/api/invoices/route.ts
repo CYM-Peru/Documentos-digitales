@@ -14,8 +14,9 @@ export async function GET(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url)
-    const page = parseInt(searchParams.get('page') || '1')
-    const limit = parseInt(searchParams.get('limit') || '500') // Aumentado para mostrar todos los docs
+    // 🔧 Validación de paginación (evita NaN y valores negativos)
+    const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1)
+    const limit = Math.min(500, Math.max(1, parseInt(searchParams.get('limit') || '500', 10) || 500))
     const status = searchParams.get('status')
     const userId = searchParams.get('userId') // 🆕 Filtro por usuario
     const tipoOperacion = searchParams.get('tipoOperacion') // 🆕 Filtro por tipo de operación

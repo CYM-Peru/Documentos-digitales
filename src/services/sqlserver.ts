@@ -1,5 +1,8 @@
 import sql from 'mssql'
 
+// 🔧 Año mínimo para filtrar registros (dinámico, se actualiza automáticamente)
+const MIN_YEAR_FILTER = new Date().getFullYear()
+
 interface SqlServerCredentials {
   server: string
   database: string
@@ -500,7 +503,7 @@ export class SqlServerService {
           .query(`
             SELECT CodUserAsg, CodEstado, NroRend
             FROM AZALEIAPERU.DBO.CntCtaRendicionDeCuentas
-            WHERE YEAR(FCHREG) >= 2025
+            WHERE YEAR(FCHREG) >= ${MIN_YEAR_FILTER}
               ${estadoFilter}
             ORDER BY NroRend DESC
           `)
@@ -520,7 +523,7 @@ export class SqlServerService {
         .query(`
           SELECT CodUserAsg, CodEstado, NroRend
           FROM AZALEIAPERU.DBO.CntCtaRendicionDeCuentas
-          WHERE YEAR(FCHREG) >= 2025
+          WHERE YEAR(FCHREG) >= ${MIN_YEAR_FILTER}
             AND CodUserAsg = @CodUserAsg
             ${estadoFilter}
           ORDER BY NroRend DESC
@@ -556,7 +559,7 @@ export class SqlServerService {
             SELECT a.CodLocal, a.NroRend, a.CodUserAsg, a.CodEstado, b.DesEmpresa
             FROM AZALEIAPERU.DBO.CntCtaCajaChica a
             LEFT JOIN AZALEIAPERU.DBO.MaeEmpresas b ON a.CodLocal = b.CodEmpresa
-            WHERE YEAR(a.FchReg) >= 2025
+            WHERE YEAR(a.FchReg) >= ${MIN_YEAR_FILTER}
               ${estadoFilter}
             ORDER BY a.NroRend DESC
           `)
@@ -577,7 +580,7 @@ export class SqlServerService {
           SELECT a.CodLocal, a.NroRend, a.CodUserAsg, a.CodEstado, b.DesEmpresa
           FROM AZALEIAPERU.DBO.CntCtaCajaChica a
           LEFT JOIN AZALEIAPERU.DBO.MaeEmpresas b ON a.CodLocal = b.CodEmpresa
-          WHERE YEAR(a.FchReg) >= 2025
+          WHERE YEAR(a.FchReg) >= ${MIN_YEAR_FILTER}
             AND a.CodUserAsg = @CodUserAsg
             ${estadoFilter}
           ORDER BY a.NroRend DESC
@@ -613,7 +616,7 @@ export class SqlServerService {
             SELECT a.CodLocal, a.NroRend, a.CodUserAsg, a.CodEstado, b.DesEmpresa
             FROM AZALEIAPERU.DBO.CntCtaCajaChica a
             LEFT JOIN AZALEIAPERU.DBO.MaeEmpresas b ON a.CodLocal = b.CodEmpresa
-            WHERE YEAR(a.FchReg) >= 2025
+            WHERE YEAR(a.FchReg) >= ${MIN_YEAR_FILTER}
               ${estadoFilter}
             ORDER BY a.NroRend DESC
           `)
@@ -633,7 +636,7 @@ export class SqlServerService {
           SELECT a.CodLocal, a.NroRend, a.CodUserAsg, a.CodEstado, b.DesEmpresa
           FROM AZALEIAPERU.DBO.CntCtaCajaChica a
           LEFT JOIN AZALEIAPERU.DBO.MaeEmpresas b ON a.CodLocal = b.CodEmpresa
-          WHERE YEAR(a.FchReg) >= 2025
+          WHERE YEAR(a.FchReg) >= ${MIN_YEAR_FILTER}
             AND a.CodLocal = @CodLocal
             ${estadoFilter}
           ORDER BY a.NroRend DESC
@@ -644,6 +647,44 @@ export class SqlServerService {
     } catch (error: any) {
       console.error('❌ SQL Server - Error al obtener cajas chicas por CodLocal:', error.message)
       throw new Error(`Failed to get cajas chicas by CodLocal: ${error.message}`)
+    }
+  }
+
+  /**
+   * 🔧 OPTIMIZADO: Obtiene cajas chicas para múltiples CodLocals en una sola query
+   * @param codLocals - Array de códigos de local
+   * @param soloAbiertas - Si es true, solo abiertas (CodEstado='00')
+   * @returns Lista de cajas chicas con su CodLocal
+   */
+  async getCajasChicasByCodLocals(codLocals: number[], soloAbiertas: boolean = true): Promise<CajaChicaPendiente[]> {
+    if (codLocals.length === 0) return []
+
+    try {
+      const pool = await this.getPool()
+      const estadoFilter = soloAbiertas ? "AND a.CodEstado = '00'" : ""
+
+      // Crear lista de valores para IN clause (seguro, son números)
+      const codLocalsList = codLocals.join(',')
+
+      console.log(`💰 SQL Server - Consultando cajas chicas para ${codLocals.length} CodLocals en batch`)
+
+      const result = await pool
+        .request()
+        .query(`
+          SELECT a.CodLocal, a.NroRend, a.CodUserAsg, a.CodEstado, b.DesEmpresa
+          FROM AZALEIAPERU.DBO.CntCtaCajaChica a
+          LEFT JOIN AZALEIAPERU.DBO.MaeEmpresas b ON a.CodLocal = b.CodEmpresa
+          WHERE YEAR(a.FchReg) >= ${MIN_YEAR_FILTER}
+            AND a.CodLocal IN (${codLocalsList})
+            ${estadoFilter}
+          ORDER BY a.CodLocal, a.NroRend DESC
+        `)
+
+      console.log(`✅ SQL Server - ${result.recordset.length} cajas chicas encontradas en batch`)
+      return result.recordset
+    } catch (error: any) {
+      console.error('❌ SQL Server - Error al obtener cajas chicas en batch:', error.message)
+      throw new Error(`Failed to get cajas chicas in batch: ${error.message}`)
     }
   }
 
@@ -664,7 +705,7 @@ export class SqlServerService {
           SELECT TOP 1 a.CodLocal, a.NroRend, a.CodUserAsg, a.CodEstado, b.DesEmpresa
           FROM AZALEIAPERU.DBO.CntCtaCajaChica a
           LEFT JOIN AZALEIAPERU.DBO.MaeEmpresas b ON a.CodLocal = b.CodEmpresa
-          WHERE YEAR(a.FchReg) >= 2025
+          WHERE YEAR(a.FchReg) >= ${MIN_YEAR_FILTER}
             AND a.CodEstado = '00'
             AND a.CodLocal = @CodLocal
           ORDER BY a.NroRend DESC
@@ -1684,6 +1725,111 @@ export class SqlServerService {
     } catch (error: any) {
       console.error('❌ SQL Server - Error al insertar gasto reparable en DocumentosIA:', error.message)
       throw new Error(`Failed to insert gasto reparable into DocumentosIA: ${error.message}`)
+    }
+  }
+
+  /**
+   * 🗑️ Elimina una planilla de movilidad de SQL Server
+   * Elimina de: CntCtaMovilidadPlanillas, CntCtaMovilidadGastos, y las tablas DocumentosIA
+   */
+  async deletePlanillaMovilidad(planillaId: string, tipoOperacion?: string): Promise<boolean> {
+    try {
+      console.log(`🗑️ SQL Server - Eliminando planilla de movilidad: ${planillaId}`)
+      const pool = await this.getPool()
+
+      // 1. Eliminar gastos de movilidad
+      await pool
+        .request()
+        .input('PlanillaID', sql.NVarChar(255), planillaId)
+        .query(`DELETE FROM [dbo].[CntCtaMovilidadGastos] WHERE [PlanillaID] = @PlanillaID`)
+
+      // 2. Eliminar la planilla principal
+      const result = await pool
+        .request()
+        .input('PlanillaID', sql.NVarChar(255), planillaId)
+        .query(`DELETE FROM [dbo].[CntCtaMovilidadPlanillas] WHERE [PlanillaID] = @PlanillaID`)
+
+      // 3. Eliminar de DocumentosIA según el tipo de operación
+      if (tipoOperacion === 'RENDICION') {
+        await pool
+          .request()
+          .input('ID', sql.NVarChar(255), planillaId)
+          .query(`DELETE FROM [dbo].[CntCtaRendicionDocumentosIA] WHERE [ID] = @ID`)
+      } else if (tipoOperacion === 'CAJA_CHICA') {
+        await pool
+          .request()
+          .input('ID', sql.NVarChar(255), planillaId)
+          .query(`DELETE FROM [dbo].[CntCtaCajaChicaDocumentosIA] WHERE [ID] = @ID`)
+      } else {
+        // Si no se sabe el tipo, intentar eliminar de ambas tablas
+        await pool
+          .request()
+          .input('ID', sql.NVarChar(255), planillaId)
+          .query(`DELETE FROM [dbo].[CntCtaRendicionDocumentosIA] WHERE [ID] = @ID`)
+        await pool
+          .request()
+          .input('ID', sql.NVarChar(255), planillaId)
+          .query(`DELETE FROM [dbo].[CntCtaCajaChicaDocumentosIA] WHERE [ID] = @ID`)
+      }
+
+      const deleted = result.rowsAffected[0] > 0
+      console.log(`${deleted ? '✅' : '⚠️'} SQL Server - Planilla ${deleted ? 'eliminada' : 'no encontrada'}`)
+      return deleted
+    } catch (error: any) {
+      console.error('❌ SQL Server - Error al eliminar planilla de movilidad:', error.message)
+      throw new Error(`Failed to delete movilidad planilla from SQL Server: ${error.message}`)
+    }
+  }
+
+  /**
+   * 🗑️ Elimina una planilla de gastos reparables de SQL Server
+   */
+  async deleteGastoReparable(planillaId: string, tipoOperacion?: string): Promise<boolean> {
+    try {
+      console.log(`🗑️ SQL Server - Eliminando gasto reparable: ${planillaId}`)
+      const pool = await this.getPool()
+
+      // 1. Eliminar items de gastos reparables
+      await pool
+        .request()
+        .input('PlanillaID', sql.NVarChar(255), planillaId)
+        .query(`DELETE FROM [dbo].[CntCtaGastoReparableItems] WHERE [PlanillaID] = @PlanillaID`)
+
+      // 2. Eliminar la planilla principal
+      const result = await pool
+        .request()
+        .input('PlanillaID', sql.NVarChar(255), planillaId)
+        .query(`DELETE FROM [dbo].[CntCtaGastoReparablePlanillas] WHERE [PlanillaID] = @PlanillaID`)
+
+      // 3. Eliminar de DocumentosIA según el tipo de operación
+      if (tipoOperacion === 'RENDICION') {
+        await pool
+          .request()
+          .input('ID', sql.NVarChar(255), planillaId)
+          .query(`DELETE FROM [dbo].[CntCtaRendicionDocumentosIA] WHERE [ID] = @ID`)
+      } else if (tipoOperacion === 'CAJA_CHICA') {
+        await pool
+          .request()
+          .input('ID', sql.NVarChar(255), planillaId)
+          .query(`DELETE FROM [dbo].[CntCtaCajaChicaDocumentosIA] WHERE [ID] = @ID`)
+      } else {
+        // Si no se sabe el tipo, intentar eliminar de ambas tablas
+        await pool
+          .request()
+          .input('ID', sql.NVarChar(255), planillaId)
+          .query(`DELETE FROM [dbo].[CntCtaRendicionDocumentosIA] WHERE [ID] = @ID`)
+        await pool
+          .request()
+          .input('ID', sql.NVarChar(255), planillaId)
+          .query(`DELETE FROM [dbo].[CntCtaCajaChicaDocumentosIA] WHERE [ID] = @ID`)
+      }
+
+      const deleted = result.rowsAffected[0] > 0
+      console.log(`${deleted ? '✅' : '⚠️'} SQL Server - Gasto reparable ${deleted ? 'eliminado' : 'no encontrado'}`)
+      return deleted
+    } catch (error: any) {
+      console.error('❌ SQL Server - Error al eliminar gasto reparable:', error.message)
+      throw new Error(`Failed to delete gasto reparable from SQL Server: ${error.message}`)
     }
   }
 }

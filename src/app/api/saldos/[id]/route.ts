@@ -1,9 +1,8 @@
 import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
-import { PrismaClient, TipoMovimientoSaldo } from '@prisma/client'
-
-const prisma = new PrismaClient()
+import { prisma } from '@/lib/prisma'
+import { TipoMovimientoSaldo } from '@prisma/client'
 
 // GET: Obtener saldo específico con historial completo
 export async function GET(

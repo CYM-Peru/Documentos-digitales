@@ -41,10 +41,10 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    // Parsear parámetros de consulta
+    // Parsear parámetros de consulta con validación
     const { searchParams } = new URL(request.url)
-    const page = parseInt(searchParams.get('page') || '1')
-    const limit = Math.min(parseInt(searchParams.get('limit') || '50'), 100) // Máximo 100
+    const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1)
+    const limit = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') || '50', 10) || 50))
     const status = searchParams.get('status') // COMPLETED, PROCESSING, FAILED
     const startDate = searchParams.get('startDate') // YYYY-MM-DD
     const endDate = searchParams.get('endDate') // YYYY-MM-DD

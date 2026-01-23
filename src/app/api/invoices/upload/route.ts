@@ -452,10 +452,10 @@ async function processInvoiceOCR(
         invoiceNumber: comprobante.serieNumero || geminiData.invoiceNumber || geminiData.serieNumero,
         invoiceDate: geminiData.invoiceDate || (comprobante.fechaEmision ? new Date(comprobante.fechaEmision) : undefined),
         subtotal: montos.subtotal || geminiData.subtotal,
-        igvTasa: montos.igv?.tasa || geminiData.igvTasa || 18,
-        igvMonto: montos.igv?.monto || geminiData.igvMonto,
-        totalAmount: montos.importeTotal || geminiData.totalAmount,
-        taxAmount: montos.igv?.monto || geminiData.igvMonto || geminiData.taxAmount,
+        igvTasa: montos.igv?.tasa ?? geminiData.igvTasa ?? 18,
+        igvMonto: montos.igv?.monto ?? geminiData.igvMonto,
+        totalAmount: montos.importeTotal ?? geminiData.totalAmount,
+        taxAmount: montos.igv?.monto ?? geminiData.igvMonto ?? geminiData.taxAmount,
         currency: montos.moneda || geminiData.currency || 'PEN',
         qrCode: geminiData.qrCode || rawData.qrCode,
         rawData: geminiData,
@@ -850,8 +850,9 @@ async function processInvoiceOCR(
       settings.sqlServerPassword
     ) {
       console.log('🗄️ Iniciando envío a SQL Server...')
+      let sqlService: SqlServerService | null = null
       try {
-        const sqlService = new SqlServerService({
+        sqlService = new SqlServerService({
           server: decrypt(settings.sqlServerHost),
           database: settings.sqlServerDatabase,
           user: decrypt(settings.sqlServerUser),
@@ -927,12 +928,18 @@ async function processInvoiceOCR(
         }
 
         console.log(`✅ SQL Server - ${rowsInserted} fila(s) insertada(s) correctamente`)
-
-        // Cerrar conexión
-        await sqlService.close()
       } catch (error: any) {
         console.error('❌ SQL Server error:', error.message)
         // No fallar el proceso completo si SQL Server falla
+      } finally {
+        // 🔒 SIEMPRE cerrar conexión, haya o no error
+        if (sqlService) {
+          try {
+            await sqlService.close()
+          } catch (closeError) {
+            console.error('Error cerrando conexión SQL Server:', closeError)
+          }
+        }
       }
     } else {
       console.log('⏭️ SQL Server - Deshabilitado o no configurado')

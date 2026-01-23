@@ -446,8 +446,9 @@ export class VisionService {
     // ===== VALIDACIÓN DE COHERENCIA =====
     // Si tenemos subtotal e IGV, el total debe ser subtotal + IGV
     if (data.subtotal && data.igvMonto && data.totalAmount) {
-      const calculatedTotal = data.subtotal + data.igvMonto
-      const difference = Math.abs(calculatedTotal - data.totalAmount)
+      // 🔧 Usar redondeo para evitar errores de punto flotante
+      const calculatedTotal = Math.round((data.subtotal + data.igvMonto) * 100) / 100
+      const difference = Math.abs(Math.round((calculatedTotal - data.totalAmount) * 100) / 100)
 
       if (difference > 1) {
         console.log('⚠️ IA: Inconsistencia detectada!')

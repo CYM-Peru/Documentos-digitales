@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma'
 import { CorrelativoService } from '@/services/correlativo'
 import { PlanillaEmailService } from '@/services/planilla-email'
 import { parseDateLocal } from '@/lib/dates'
+import { COMPANY_INFO, ROLES_VIEW_ALL } from '@/lib/constants'
 
 /**
  * GET /api/planillas-movilidad - Obtiene las planillas de movilidad del usuario
@@ -18,14 +19,17 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    // Obtener parámetros de filtro
+    // Obtener parámetros de filtro y paginación
     const { searchParams } = new URL(request.url)
     const filterUserId = searchParams.get('userId')
+    const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10))
+    const limit = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') || '50', 10))) // Máximo 100
+    const skip = (page - 1) * limit
 
-    // 🆕 Determinar qué planillas mostrar según el rol
-    // SUPER_ADMIN, VERIFICADOR, STAFF, ORG_ADMIN, ADMIN y APROBADOR ven TODAS las planillas de la organización
+    // Determinar qué planillas mostrar según el rol
+    // Roles en ROLES_VIEW_ALL ven TODAS las planillas de la organización
     // USER_L1, USER_L1_TIENDAS y USER_L2 solo ven sus propias planillas
-    const canViewAll = ['SUPER_ADMIN', 'VERIFICADOR', 'STAFF', 'ORG_ADMIN', 'ADMIN', 'APROBADOR'].includes(session.user.role)
+    const canViewAll = (ROLES_VIEW_ALL as readonly string[]).includes(session.user.role)
 
     const whereClause: any = {
       organizationId: session.user.organizationId,
@@ -39,32 +43,44 @@ export async function GET(request: NextRequest) {
       whereClause.userId = session.user.id
     }
 
-    // Obtener planillas desde PostgreSQL
-    const planillas = await prisma.movilidadPlanilla.findMany({
-      where: whereClause,
-      include: {
-        gastos: true,
-        user: {
-          select: {
-            name: true,
-            email: true,
+    // Obtener planillas con paginación
+    const [planillas, total] = await Promise.all([
+      prisma.movilidadPlanilla.findMany({
+        where: whereClause,
+        include: {
+          gastos: true,
+          user: {
+            select: {
+              name: true,
+              email: true,
+            },
+          },
+          aprobadoPor: {
+            select: {
+              name: true,
+              email: true,
+            },
           },
         },
-        aprobadoPor: {
-          select: {
-            name: true,
-            email: true,
-          },
+        orderBy: {
+          createdAt: 'desc',
         },
-      },
-      orderBy: {
-        createdAt: 'desc',
-      },
-    })
+        skip,
+        take: limit,
+      }),
+      prisma.movilidadPlanilla.count({ where: whereClause }),
+    ])
 
     return NextResponse.json({
       success: true,
       planillas,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+        hasMore: skip + planillas.length < total,
+      },
     })
   } catch (error: any) {
     console.error('Get planillas movilidad error:', error)
@@ -111,8 +127,8 @@ export async function POST(request: NextRequest) {
 
         // Datos de la planilla - Usar correlativo generado
         nroPlanilla: correlativo,
-        razonSocial: body.razonSocial || 'CALZADOS AZALEIA PERU S.A.',
-        ruc: '90000000004', // RUC fijo para planillas de movilidad
+        razonSocial: body.razonSocial || COMPANY_INFO.movilidad.razonSocial,
+        ruc: COMPANY_INFO.movilidad.ruc, // RUC fijo para planillas de movilidad
         periodo: body.periodo || null,
         fechaEmision: parseDateLocal(body.fechaEmision),
 

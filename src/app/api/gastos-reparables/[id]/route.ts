@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { SqlServerService } from '@/services/sqlserver'
+import { decrypt } from '@/lib/encryption'
 
 /**
  * GET /api/gastos-reparables/[id] - Obtener detalle de una planilla de gasto reparable
@@ -233,17 +235,68 @@ export async function DELETE(
     }
 
     // Solo admins pueden eliminar
-    if (!['SUPER_ADMIN', 'ORG_ADMIN', 'ADMIN'].includes(session.user.role)) {
+    if (!['SUPER_ADMIN', 'ORG_ADMIN', 'ADMIN', 'STAFF'].includes(session.user.role)) {
       return NextResponse.json({ error: 'No tienes permisos para eliminar' }, { status: 403 })
     }
 
-    await prisma.gastoReparablePlanilla.delete({
-      where: { id: params.id },
+    const { id } = params
+
+    // Verificar que la planilla existe
+    const planilla = await prisma.gastoReparablePlanilla.findUnique({
+      where: { id },
     })
+
+    if (!planilla) {
+      return NextResponse.json({ error: 'Planilla no encontrada' }, { status: 404 })
+    }
+
+    if (planilla.organizationId !== session.user.organizationId) {
+      return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
+    }
+
+    // 🔧 Si la planilla estaba APROBADA, también eliminar de SQL Server
+    if (planilla.estadoAprobacion === 'APROBADA') {
+      try {
+        const settings = await prisma.organizationSettings.findFirst({
+          where: {
+            organizationId: session.user.organizationId,
+            sqlServerEnabled: true,
+          },
+        })
+
+        if (settings?.sqlServerHost) {
+          const sqlService = new SqlServerService({
+            server: decrypt(settings.sqlServerHost),
+            database: settings.sqlServerDatabase!,
+            user: decrypt(settings.sqlServerUser!),
+            password: decrypt(settings.sqlServerPassword!),
+            port: settings.sqlServerPort || 1433,
+            encrypt: settings.sqlServerEncrypt,
+            trustServerCertificate: settings.sqlServerTrustCert,
+          })
+
+          try {
+            await sqlService.deleteGastoReparable(id, planilla.tipoOperacion || undefined)
+            console.log(`🗑️ Gasto reparable ${id} eliminado de SQL Server`)
+          } finally {
+            await sqlService.close()
+          }
+        }
+      } catch (sqlError: any) {
+        console.error('⚠️ Error eliminando de SQL Server (continuando):', sqlError.message)
+      }
+    }
+
+    // Eliminar de PostgreSQL (los items se eliminan en cascada)
+    await prisma.gastoReparablePlanilla.delete({
+      where: { id },
+    })
+
+    console.log(`🗑️ Gasto reparable ${planilla.nroPlanilla || id} eliminado por ${session.user.email}`)
 
     return NextResponse.json({
       success: true,
-      message: 'Planilla eliminada correctamente',
+      message: `Planilla ${planilla.nroPlanilla || ''} eliminada correctamente`,
     })
   } catch (error: any) {
     console.error('Delete gasto reparable error:', error)

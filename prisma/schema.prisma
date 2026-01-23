@@ -610,7 +610,8 @@ model SaldoCajaChica {
   activo          Boolean  @default(true)
 
   // Relaciones
-  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // RESTRICT: No permite borrar usuario si tiene saldo asignado (protege historial financiero)
+  user            User     @relation(fields: [userId], references: [id], onDelete: Restrict)
   movimientos     MovimientoSaldo[]
 
   @@index([userId])
@@ -639,7 +640,8 @@ model MovimientoSaldo {
   createdAt       DateTime @default(now())
 
   // Relaciones
-  saldo           SaldoCajaChica @relation(fields: [saldoId], references: [id], onDelete: Cascade)
+  // RESTRICT: No permite borrar saldo si tiene movimientos (protege auditoría)
+  saldo           SaldoCajaChica @relation(fields: [saldoId], references: [id], onDelete: Restrict)
 
   @@index([saldoId])
   @@index([createdAt])
