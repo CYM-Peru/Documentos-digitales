@@ -1,9 +1,22 @@
 import { google } from 'googleapis'
+import crypto from 'crypto'
+
+// 🔧 Cache de autenticación para evitar crear múltiples instancias
+// Esto previene memory leaks y mejora performance
+const authCache = new Map<string, any>()
 
 interface GoogleCredentials {
   serviceAccount: any // JSON object
   sheetsId: string
   driveFolderId?: string
+}
+
+/**
+ * Genera una clave única para el cache basada en el service account
+ */
+function getAuthCacheKey(serviceAccount: any): string {
+  const identifier = serviceAccount.client_email || JSON.stringify(serviceAccount)
+  return crypto.createHash('md5').update(identifier).digest('hex')
 }
 
 interface InvoiceData {
@@ -49,13 +62,23 @@ export class GoogleSheetsService {
   private invoicesSheetId: number | null = null
 
   constructor(credentials: GoogleCredentials) {
-    const auth = new google.auth.GoogleAuth({
-      credentials: credentials.serviceAccount,
-      scopes: [
-        'https://www.googleapis.com/auth/spreadsheets',
-        'https://www.googleapis.com/auth/drive.file',
-      ],
-    })
+    // 🔧 Reusar auth existente o crear uno nuevo (Singleton por service account)
+    const cacheKey = getAuthCacheKey(credentials.serviceAccount)
+    let auth = authCache.get(cacheKey)
+
+    if (!auth) {
+      auth = new google.auth.GoogleAuth({
+        credentials: credentials.serviceAccount,
+        scopes: [
+          'https://www.googleapis.com/auth/spreadsheets',
+          'https://www.googleapis.com/auth/drive.file',
+        ],
+      })
+      authCache.set(cacheKey, auth)
+      console.log('🔐 Google Auth: Nueva instancia creada y cacheada')
+    } else {
+      console.log('🔐 Google Auth: Reusando instancia existente')
+    }
 
     this.sheets = google.sheets({ version: 'v4', auth })
     this.drive = google.drive({ version: 'v3', auth })

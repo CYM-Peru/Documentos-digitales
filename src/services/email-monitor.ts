@@ -87,11 +87,19 @@ export class EmailMonitorService {
 
   /**
    * Desconecta del servidor IMAP
+   * 🔧 Limpia explícitamente todos los listeners para evitar memory leaks
    */
   private disconnect(): void {
     if (this.imap) {
-      this.imap.end()
-      this.imap = undefined
+      try {
+        // Remover todos los listeners antes de cerrar
+        this.imap.removeAllListeners()
+        this.imap.end()
+      } catch (err) {
+        console.error('Error al desconectar IMAP:', err)
+      } finally {
+        this.imap = undefined
+      }
     }
   }
 

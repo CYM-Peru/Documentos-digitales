@@ -271,7 +271,13 @@ export async function POST(request: NextRequest) {
         thumbnail: `${(thumbnailBuffer.length / 1024).toFixed(0)}KB`,
         ratio: `${((thumbnailBuffer.length / originalBuffer.length) * 100).toFixed(0)}% size`
       })
+
+      // 🧹 Liberar memoria del thumbnail (ya no lo necesitamos)
+      thumbnailBuffer = null
     }
+
+    // 🧹 Liberar buffer original del form (ya tenemos originalBuffer procesado)
+    buffer = null as any
 
     // Obtener codLocal de la sede del usuario (para CAJA_CHICA)
     let codLocal: string | undefined
@@ -473,6 +479,8 @@ async function processInvoiceOCR(
       console.log('❌ processInvoiceOCR - No OCR provider configured')
     }
 
+    // 🧹 OCR completado - el imageBuffer ya no se necesita
+    // El garbage collector lo liberará cuando esta función termine
     console.log(`📊 Provider usado: ${usedProvider}`)
 
     // ═══════════════════════════════════════════════════════════════════
