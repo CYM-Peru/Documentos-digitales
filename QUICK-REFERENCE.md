@@ -1,10 +1,10 @@
-# 🚀 Quick Reference - Sistema Azaleia
+# Quick Reference - Sistema Azaleia
 
-## 📍 Información Básica
+## Informacion Basica
 
 | Item | Valor |
 |------|-------|
-| **URL Producción** | https://cockpit.azaleia.com.pe |
+| **URL Produccion** | https://cockpit.azaleia.com.pe |
 | **Servidor** | 147.93.10.141 |
 | **Usuario SSH** | root |
 | **Puerto Next.js** | 3010 |
@@ -13,27 +13,30 @@
 
 ---
 
-## 🔑 Comandos Importantes
+## Comandos Importantes
 
-### PM2 (Next.js)
+### Systemd (Next.js)
 ```bash
 # Ver status
-pm2 status
+sudo systemctl status invoice-system
 
 # Ver logs
-pm2 logs invoice-system --lines 50
+sudo journalctl -u invoice-system -f
+
+# Ver ultimas 50 lineas de logs
+sudo journalctl -u invoice-system -n 50
 
 # Reiniciar
-pm2 restart invoice-system
-
-# Recargar sin downtime
-pm2 reload invoice-system
+sudo systemctl restart invoice-system
 
 # Detener
-pm2 stop invoice-system
+sudo systemctl stop invoice-system
 
 # Iniciar
-pm2 start invoice-system
+sudo systemctl start invoice-system
+
+# Habilitar al inicio
+sudo systemctl enable invoice-system
 ```
 
 ### Build y Deploy
@@ -43,11 +46,11 @@ cd /opt/invoice-system
 # Build completo
 npm run build
 
-# Reiniciar PM2
-pm2 restart invoice-system
+# Reiniciar servicio
+sudo systemctl restart invoice-system
 
 # Ver logs en tiempo real
-pm2 logs invoice-system
+sudo journalctl -u invoice-system -f
 ```
 
 ### Docker (Evolution API)
@@ -70,7 +73,7 @@ docker-compose down
 # Iniciar
 docker-compose up -d
 
-# Ver configuración
+# Ver configuracion
 docker inspect evolution-api
 ```
 
@@ -92,7 +95,7 @@ npx prisma migrate status
 
 ### Nginx
 ```bash
-# Test configuración
+# Test configuracion
 nginx -t
 
 # Recargar
@@ -108,20 +111,21 @@ tail -f /var/log/nginx/error.log
 
 ---
 
-## 📂 Ubicaciones Importantes
+## Ubicaciones Importantes
 
-| Qué | Dónde |
+| Que | Donde |
 |-----|-------|
-| **Aplicación** | `/opt/invoice-system/` |
-| **Logs PM2** | `~/.pm2/logs/` |
+| **Aplicacion** | `/opt/invoice-system/` |
+| **Logs Systemd** | `journalctl -u invoice-system` |
+| **Servicio Systemd** | `/etc/systemd/system/invoice-system.service` |
 | **Evolution API** | `/opt/evolution-api/` |
 | **Nginx config** | `/etc/nginx/sites-available/cockpit.azaleia.com.pe` |
 | **SSL certs** | `/etc/letsencrypt/live/cockpit.azaleia.com.pe/` |
-| **Uploads** | `/opt/invoice-system/public/uploads/` |
+| **Uploads** | `/opt/invoice-system/data/uploads/` |
 
 ---
 
-## 🗄️ Base de Datos
+## Base de Datos
 
 ### PostgreSQL (Principal)
 ```
@@ -136,21 +140,22 @@ Schemas:
 - evolution_api (WhatsApp)
 ```
 
-### SQL Server (Legacy)
+### SQL Server (Integracion)
 ```
 Host: [Ver .env - SQLSERVER_HOST]
 Database: SERVGAL_02
 User: [Ver .env]
 
 Tablas principales:
-- RendicionCab
-- CajasChicasCab
-- MovPlanillaCab
+- CntCtaRendicionDocumentosIA
+- CntCtaCajaChicaDocumentosIA
+- CntCtaRendicionDeCuentas
+- CntCtaCajaChica
 ```
 
 ---
 
-## 🔗 APIs y Servicios
+## APIs y Servicios
 
 ### Evolution API (WhatsApp)
 ```
@@ -167,8 +172,8 @@ Endpoints:
 ### Gemini AI
 ```
 API Key: [Ver .env - GEMINI_API_KEY]
-Modelo: gemini-2.0-flash-exp
-Rate Limit: 1,500 requests/día (gratis)
+Modelo: gemini-2.5-flash
+Rate Limit: 1,500 requests/dia (gratis)
 ```
 
 ### SUNAT API
@@ -179,36 +184,36 @@ Token: [Ver .env - SUNAT_API_TOKEN]
 
 ---
 
-## 👥 Roles de Usuario
+## Roles de Usuario
 
 | Rol | Permisos |
 |-----|----------|
 | **USER** | Crear planillas, subir facturas, ver sus documentos |
 | **APROBADOR** | Todo lo de USER + aprobar/rechazar planillas |
-| **ADMIN** | Todo lo de APROBADOR + gestión de usuarios |
+| **ADMIN** | Todo lo de APROBADOR + gestion de usuarios |
 | **SUPERVISOR** | Ver todas las planillas, sin modificar |
-| **ORG_ADMIN** | Configuración de organización |
+| **ORG_ADMIN** | Configuracion de organizacion |
 | **SUPER_ADMIN** | Acceso completo al sistema |
 
 ---
 
-## 🚨 Troubleshooting Rápido
+## Troubleshooting Rapido
 
 ### App no carga
 ```bash
-# 1. Verifica PM2
-pm2 status
+# 1. Verifica el servicio
+sudo systemctl status invoice-system
 
 # 2. Revisa logs
-pm2 logs invoice-system --lines 100
+sudo journalctl -u invoice-system -n 100
 
 # 3. Reinicia
-pm2 restart invoice-system
+sudo systemctl restart invoice-system
 
 # 4. Si no funciona, rebuild
 cd /opt/invoice-system
 npm run build
-pm2 restart invoice-system
+sudo systemctl restart invoice-system
 ```
 
 ### WhatsApp no funciona
@@ -229,7 +234,7 @@ docker restart evolution-api
 
 ### Base de datos no responde
 ```bash
-# Test conexión PostgreSQL
+# Test conexion PostgreSQL
 PGPASSWORD=azaleia_pg_2025_secure psql -h db.oifpvdrmibxqftnqxmsb.supabase.co -U whatsapp_user -d postgres -c "SELECT NOW();"
 
 # Ver conexiones activas
@@ -241,7 +246,7 @@ PGPASSWORD=azaleia_pg_2025_secure psql -h db.oifpvdrmibxqftnqxmsb.supabase.co -U
 # Renovar certificados
 certbot renew --nginx
 
-# Test configuración
+# Test configuracion
 nginx -t
 
 # Recargar
@@ -250,7 +255,7 @@ systemctl reload nginx
 
 ---
 
-## 📊 Monitoreo
+## Monitoreo
 
 ### Ver uso de recursos
 ```bash
@@ -269,8 +274,8 @@ netstat -tulpn | grep -E '3010|8080'
 
 ### Verificar servicios
 ```bash
-# PM2
-pm2 list
+# Next.js App
+sudo systemctl status invoice-system
 
 # Docker
 docker ps
@@ -284,7 +289,7 @@ PGPASSWORD=azaleia_pg_2025_secure psql -h db.oifpvdrmibxqftnqxmsb.supabase.co -U
 
 ---
 
-## 🔐 Variables de Entorno Críticas
+## Variables de Entorno Criticas
 
 ```bash
 # Base de datos
@@ -312,17 +317,7 @@ SQLSERVER_PASSWORD=[password]
 
 ---
 
-## 📞 Contactos
-
-| Quién | Para Qué |
-|-------|----------|
-| **Christian Palomino** | Usuario principal, requerimientos |
-| **Supabase Support** | Problemas con PostgreSQL |
-| **Hosting Provider** | Problemas de servidor |
-
----
-
-## 🔄 Backup y Restore
+## Backup y Restore
 
 ### Backup Base de Datos
 ```bash
@@ -341,7 +336,7 @@ tar -czf invoice-system-backup-$(date +%Y%m%d).tar.gz invoice-system/
 
 # Solo uploads
 cd /opt/invoice-system
-tar -czf uploads-backup-$(date +%Y%m%d).tar.gz public/uploads/
+tar -czf uploads-backup-$(date +%Y%m%d).tar.gz data/uploads/
 ```
 
 ### Restore
@@ -356,7 +351,7 @@ tar -xzf invoice-system-backup-20251119.tar.gz
 
 ---
 
-## 📱 Endpoints API Principales
+## Endpoints API Principales
 
 ```
 POST   /api/auth/signin              - Login
@@ -374,4 +369,4 @@ POST   /api/webhooks/whatsapp        - Webhook Evolution
 
 ---
 
-**Última actualización:** 2025-11-19
+**Ultima actualizacion:** 2026-01-29

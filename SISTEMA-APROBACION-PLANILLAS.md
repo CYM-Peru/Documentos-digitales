@@ -496,8 +496,8 @@ npx prisma db push
 # 3. Build de la aplicación
 npm run build
 
-# 4. Reiniciar PM2
-pm2 restart invoice-system
+# 4. Reiniciar servicio
+sudo systemctl restart invoice-system
 ```
 
 ---

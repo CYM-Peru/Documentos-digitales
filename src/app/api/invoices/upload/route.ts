@@ -368,7 +368,7 @@ async function processInvoiceOCR(
       console.log('📄 processInvoiceOCR - analyzeExpense completed successfully')
 
       // Verificar si faltan campos críticos para decidir si usar Gemini como refuerzo
-      const camposCriticosVision = ['serieNumero', 'totalAmount', 'rucEmisor']
+      const camposCriticosVision = ['serieNumero', 'totalAmount', 'rucEmisor', 'invoiceDate']
       const missingFromVision = camposCriticosVision.filter(campo => !ocrData[campo])
 
       if (missingFromVision.length > 0 && settings.geminiApiKey) {
@@ -410,6 +410,9 @@ async function processInvoiceOCR(
           }
           if (!ocrData.documentType) {
             ocrData.documentType = geminiData.documentType || rawData.documentType
+          }
+          if (!ocrData.invoiceDate) {
+            ocrData.invoiceDate = comprobante.fechaEmision ? new Date(comprobante.fechaEmision) : geminiData.invoiceDate
           }
 
           console.log('🤖 Gemini reforzó datos faltantes de Vision')
@@ -922,8 +925,9 @@ async function processInvoiceOCR(
           sunatVerified: invoice.sunatVerified ?? undefined,
           sunatEstadoCp: invoice.sunatEstadoCp ?? undefined,
           nroRendicion: invoice.nroRendicion ?? undefined,
+          codLocal: invoice.codLocal ?? undefined,
           usuario: invoice.user?.email || undefined,
-          items: items, // ✅ Ahora sí enviamos los items
+          items: items,
         }
 
         let rowsInserted: number

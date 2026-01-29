@@ -237,10 +237,10 @@ Method: GET
 Auth: Required
 ```
 
-### 3. Aplicación reiniciada
+### 3. Aplicacion reiniciada
 
 ```bash
-pm2 restart invoice-system  # ✅ Reiniciado
+sudo systemctl restart invoice-system  # Reiniciado
 ```
 
 ---

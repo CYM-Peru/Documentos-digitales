@@ -199,9 +199,9 @@ npx tsx scripts/test-sql-server.ts
 
 ### Prueba Real con Factura
 1. Sube una factura desde la UI: http://cockpit.azaleia.com.pe
-2. Verifica los logs de PM2:
+2. Verifica los logs:
    ```bash
-   pm2 logs invoice-system --lines 50
+   sudo journalctl -u invoice-system -n 50
    ```
 3. Busca los logs:
    ```
@@ -253,13 +253,13 @@ AND [Estado SUNAT] = 'VÁLIDO'
 ### Logs de Debugging
 ```bash
 # Ver logs en tiempo real
-pm2 logs invoice-system --lines 100
+sudo journalctl -u invoice-system -f
 
 # Ver solo errores
-pm2 logs invoice-system --err
+sudo journalctl -u invoice-system -p err -n 50
 
-# Ver logs de últimas 24 horas
-pm2 logs invoice-system --timestamp
+# Ver logs de ultimas 24 horas
+sudo journalctl -u invoice-system --since "24 hours ago"
 ```
 
 ---
@@ -307,9 +307,9 @@ Todo funciona en **paralelo** y de forma **no bloqueante**. Si alguna integraci�
 
 ## 📞 Soporte
 
-Para más información:
-- Documentación API: `/opt/invoice-system/API-DOCS.md`
-- Logs del sistema: `pm2 logs invoice-system`
+Para mas informacion:
+- Documentacion API: `/opt/invoice-system/API-DOCS.md`
+- Logs del sistema: `sudo journalctl -u invoice-system -f`
 - Repositorio: `/opt/invoice-system`
 
 **Versión**: 1.1.0

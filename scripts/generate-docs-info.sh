@@ -37,10 +37,9 @@ echo "6️⃣  Extrayendo dependencias..."
 cat /opt/invoice-system/package.json | jq '.dependencies' > "$OUTPUT_DIR/dependencies.json"
 cat /opt/invoice-system/package.json | jq '.devDependencies' > "$OUTPUT_DIR/devDependencies.json"
 
-# 7. Información de PM2
-echo "7️⃣  Estado de PM2..."
-pm2 list > "$OUTPUT_DIR/pm2-status.txt"
-pm2 show invoice-system > "$OUTPUT_DIR/pm2-details.txt"
+# 7. Estado del servicio systemd
+echo "7️⃣  Estado del servicio systemd..."
+systemctl status invoice-system --no-pager > "$OUTPUT_DIR/systemd-status.txt" 2>&1
 
 # 8. Docker containers
 echo "8️⃣  Contenedores Docker..."

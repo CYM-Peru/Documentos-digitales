@@ -168,31 +168,31 @@ npx tsx scripts/test-sql-azaleia.ts
 cd /opt/invoice-system
 nano scripts/configure-sql-server-azaleia.ts  # Editar credenciales
 npx tsx scripts/configure-sql-server-azaleia.ts
-pm2 restart invoice-system
+sudo systemctl restart invoice-system
 ```
 
 ---
 
-## 📝 Monitoreo en Tiempo Real
+## Monitoreo en Tiempo Real
 
 ### Ver logs del sistema
 ```bash
-pm2 logs invoice-system --lines 100
+sudo journalctl -u invoice-system -n 100
 ```
 
 ### Ver solo logs de SQL Server
 ```bash
-pm2 logs invoice-system --lines 100 | grep "SQL Server"
+sudo journalctl -u invoice-system | grep "SQL Server"
 ```
 
 ### Ver si hay errores
 ```bash
-pm2 logs invoice-system --err --lines 50
+sudo journalctl -u invoice-system -p err -n 50
 ```
 
 ### Buscar inserciones exitosas
 ```bash
-pm2 logs invoice-system | grep "SQL Server - .* fila(s) insertada(s)"
+sudo journalctl -u invoice-system | grep "SQL Server - .* fila(s) insertada(s)"
 ```
 
 ---
@@ -220,7 +220,7 @@ npx tsx scripts/test-sql-azaleia.ts
 
 2. **Revisa los logs:**
 ```bash
-pm2 logs invoice-system --lines 200
+sudo journalctl -u invoice-system -n 200
 ```
 
 3. **Busca estos mensajes:**
@@ -247,7 +247,7 @@ nano /opt/invoice-system/scripts/configure-sql-server-azaleia.ts
 npx tsx scripts/configure-sql-server-azaleia.ts
 
 # Reinicia el servicio
-pm2 restart invoice-system
+sudo systemctl restart invoice-system
 ```
 
 ---

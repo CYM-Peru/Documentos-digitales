@@ -429,17 +429,17 @@ npx tsx scripts/revalidate-all-invoices.ts
 └── .env                                # Configuración
 ```
 
-### Comandos Útiles
+### Comandos Utiles
 
 ```bash
 # Ver logs en tiempo real
-pm2 logs invoice-system --lines 100
+sudo journalctl -u invoice-system -f
 
 # Reiniciar servicio
-pm2 restart invoice-system
+sudo systemctl restart invoice-system
 
 # Ver estado
-pm2 status invoice-system
+sudo systemctl status invoice-system
 
 # Ejecutar script
 npx tsx scripts/nombre-script.ts
@@ -449,13 +449,13 @@ npx tsx scripts/nombre-script.ts
 
 ```bash
 # Ver si hay errores
-pm2 logs invoice-system --err
+sudo journalctl -u invoice-system -p err -n 50
 
 # Buscar inserciones SQL
-pm2 logs invoice-system | grep "SQL Server"
+sudo journalctl -u invoice-system | grep "SQL Server"
 
 # Ver validaciones SUNAT
-pm2 logs invoice-system | grep "SUNAT"
+sudo journalctl -u invoice-system | grep "SUNAT"
 ```
 
 ---
@@ -489,10 +489,10 @@ pm2 logs invoice-system | grep "SUNAT"
 - [x] Reporte completo generado
 
 ### Servicio
-- [x] PM2 corriendo estable
+- [x] Systemd corriendo estable
 - [x] Sin errores en logs
 - [x] Todos los sistemas funcionando
-- [x] Ready para producción
+- [x] Ready para produccion
 
 ---
 

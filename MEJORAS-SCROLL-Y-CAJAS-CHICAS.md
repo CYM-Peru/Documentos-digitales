@@ -306,8 +306,8 @@ npx prisma db push
 # 3. Rebuild de la aplicación
 npm run build
 
-# 4. Reiniciar PM2
-pm2 restart invoice-system
+# 4. Reiniciar servicio
+sudo systemctl restart invoice-system
 ```
 
 **Resultado:**
@@ -347,12 +347,12 @@ npx prisma db push
 ```
 ✅ Base de datos sincronizada
 
-### 4. PM2
+### 4. Systemd
 ```bash
-pm2 restart invoice-system
-pm2 status
+sudo systemctl restart invoice-system
+sudo systemctl status invoice-system
 ```
-✅ Aplicación online
+Aplicacion online
 
 ---
 

@@ -29,7 +29,7 @@ Esto generará:
 - ✅ Todos los API endpoints
 - ✅ Estructura de carpetas
 - ✅ Dependencias del proyecto
-- ✅ Estado de servicios (PM2, Docker)
+- Estado de servicios (Systemd, Docker)
 - ✅ Estadísticas de código
 
 ---
@@ -264,14 +264,14 @@ Documenta campos importantes.
 
 **Usa:**
 - `docs-data/env-variables.txt`
-- `docs-data/pm2-status.txt`
+- `docs-data/systemd-status.txt`
 - `docs-data/nginx-config.txt`
 - `docs-data/system-info.txt`
 
 Documenta:
 - Todas las variables de entorno (sin valores secretos)
-- Comandos de PM2 para reiniciar
-- Configuración de Nginx completa
+- Comandos de systemctl para reiniciar
+- Configuracion de Nginx completa
 - Configuración de SSL/TLS
 - Puertos usados
 
@@ -318,7 +318,7 @@ Agrega sección al final de DOCUMENTATION.md:
 ### Q: El servicio Next.js no inicia
 **A:** Verifica logs:
 \`\`\`bash
-pm2 logs invoice-system --lines 50
+sudo journalctl -u invoice-system -n 50
 \`\`\`
 
 ### Q: Evolution API no responde
@@ -334,7 +334,7 @@ docker logs evolution-api --tail 50
 2. whatsappEnabled = true en settings
 3. Números de aprobadores configurados
 4. Usuario tiene campo phone lleno
-5. Revisa logs: \`pm2 logs invoice-system | grep WhatsApp\`
+5. Revisa logs: \`sudo journalctl -u invoice-system | grep WhatsApp\`
 
 [Agrega más Q&A según experiencia]
 ```
@@ -369,8 +369,8 @@ npx prisma generate
 # Build
 npm run build
 
-# Iniciar con PM2
-pm2 start npm --name "invoice-system" -- start
+# Iniciar con systemd
+sudo systemctl start invoice-system
 \`\`\`
 
 ## 📚 Documentación Completa

@@ -39,7 +39,7 @@ Sistema integral de gestión de documentos contables y gastos para Azaleia Perú
 - **IA/OCR:** Google Gemini Vision API
 - **Autenticación:** NextAuth.js
 - **WhatsApp:** Evolution API v2.1.1
-- **Infraestructura:** PM2, Docker, Nginx
+- **Infraestructura:** Systemd, Docker, Nginx
 
 ### 1.3 URLs del Sistema
 - **Producción:** https://cockpit.azaleia.com.pe
@@ -67,7 +67,7 @@ Sistema integral de gestión de documentos contables y gastos para Azaleia Perú
                              ▼
 ┌─────────────────────────────────────────────────────────────────┐
 │                  NEXT.JS 14 APP (Puerto 3010)                    │
-│                        PM2 Process Manager                        │
+│                        Systemd Service Manager                        │
 │                                                                   │
 │  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐          │
 │  │   App Router │  │ API Routes   │  │ Server       │          │
@@ -527,12 +527,23 @@ EVOLUTION_API_KEY=B6D711FCDE4D4FD5936544120E713976
 # [TODO: Completar todas las variables]
 ```
 
-### 7.2 PM2 Configuration
+### 7.2 Systemd Configuration
+
+El servicio se gestiona mediante systemd. Archivo de configuracion:
+`/etc/systemd/system/invoice-system.service`
 
 ```bash
-pm2 start npm --name "invoice-system" -- start
-pm2 save
-pm2 startup
+# Ver estado
+sudo systemctl status invoice-system
+
+# Reiniciar
+sudo systemctl restart invoice-system
+
+# Ver logs
+sudo journalctl -u invoice-system -f
+
+# Habilitar al inicio
+sudo systemctl enable invoice-system
 ```
 
 ### 7.3 Nginx Configuration

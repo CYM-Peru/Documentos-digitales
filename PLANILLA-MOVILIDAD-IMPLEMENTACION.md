@@ -349,9 +349,9 @@ SELECT TOP 10 * FROM dbo.CntCtaMovilidadGastos     -- ✅ Tabla existe
 ✅ /api/planillas-movilidad (GET, POST)
 ```
 
-### 4. Aplicación reiniciada
+### 4. Aplicacion reiniciada
 ```bash
-pm2 restart invoice-system  # ✅ Reiniciado correctamente
+sudo systemctl restart invoice-system  # Reiniciado correctamente
 ```
 
 ---
