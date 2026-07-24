@@ -3,6 +3,9 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { encrypt, encryptObject } from '@/lib/encryption'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('api/settings')
 
 export async function GET(request: NextRequest) {
   try {
@@ -38,12 +41,9 @@ export async function GET(request: NextRequest) {
     })
 
     return NextResponse.json({ settings })
-  } catch (error: any) {
-    console.error('Get settings error:', error)
-    return NextResponse.json(
-      { error: error.message || 'Failed to get settings' },
-      { status: 500 }
-    )
+  } catch (error) {
+    log.error('Get settings error', error)
+    return NextResponse.json({ error: 'Error al obtener configuración' }, { status: 500 })
   }
 }
 
@@ -139,11 +139,8 @@ export async function POST(request: NextRequest) {
     })
 
     return NextResponse.json({ success: true, settings })
-  } catch (error: any) {
-    console.error('Update settings error:', error)
-    return NextResponse.json(
-      { error: error.message || 'Failed to update settings' },
-      { status: 500 }
-    )
+  } catch (error) {
+    log.error('Update settings error', error)
+    return NextResponse.json({ error: 'Error al actualizar configuración' }, { status: 500 })
   }
 }

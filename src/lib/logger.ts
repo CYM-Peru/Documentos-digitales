@@ -27,10 +27,9 @@ function shouldLog(level: string): boolean {
   return levels[level] <= currentLevel
 }
 
-function formatMessage(level: string, module: string, message: string, data?: any): string {
+function formatMessage(level: string, module: string, message: string): string {
   const timestamp = new Date().toISOString()
-  const prefix = `[${timestamp}] [${level.toUpperCase()}] [${module}]`
-  return data ? `${prefix} ${message}` : `${prefix} ${message}`
+  return `[${timestamp}] [${level.toUpperCase()}] [${module}] ${message}`
 }
 
 export const logger = {

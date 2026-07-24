@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('api/planillas-movilidad/mis-planillas')
 
 /**
  * GET /api/planillas-movilidad/mis-planillas
@@ -56,11 +59,8 @@ export async function GET(request: NextRequest) {
         rechazadas,
       },
     })
-  } catch (error: any) {
-    console.error('Get mis planillas error:', error)
-    return NextResponse.json(
-      { error: error.message || 'Failed to get mis planillas' },
-      { status: 500 }
-    )
+  } catch (error) {
+    log.error('Get mis planillas error', error)
+    return NextResponse.json({ error: 'Error al obtener tus planillas' }, { status: 500 })
   }
 }

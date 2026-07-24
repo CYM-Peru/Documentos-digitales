@@ -4,11 +4,11 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { decrypt } from '@/lib/encryption'
 import { SunatService } from '@/services/sunat'
+import { createLogger } from '@/lib/logger'
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
+const log = createLogger('api/invoices/[id]/xml')
+
+export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
   try {
     const session = await getServerSession(authOptions)
 
@@ -36,10 +36,7 @@ export async function GET(
     })
 
     if (!settings || !settings.sunatEnabled) {
-      return NextResponse.json(
-        { error: 'SUNAT integration not configured' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: 'SUNAT integration not configured' }, { status: 400 })
     }
 
     // Verificar que tenemos los datos necesarios
@@ -56,14 +53,11 @@ export async function GET(
       documentTypeCode: invoice.documentTypeCode,
       serieNumero: invoice.serieNumero,
       invoiceDate: invoice.invoiceDate || undefined,
-      totalAmount: invoice.totalAmount,
+      totalAmount: invoice.totalAmount ? Number(invoice.totalAmount) : undefined,
     })
 
     if (!datosParaSunat) {
-      return NextResponse.json(
-        { error: 'Could not convert invoice data to SUNAT format' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: 'Could not convert invoice data to SUNAT format' }, { status: 400 })
     }
 
     // Inicializar servicio SUNAT
@@ -87,11 +81,8 @@ export async function GET(
         'Content-Disposition': `attachment; filename="${filename}"`,
       },
     })
-  } catch (error: any) {
-    console.error('XML download error:', error)
-    return NextResponse.json(
-      { error: error.message || 'Failed to download XML' },
-      { status: 500 }
-    )
+  } catch (error) {
+    log.error('XML download error', error)
+    return NextResponse.json({ error: 'Error al descargar XML' }, { status: 500 })
   }
 }

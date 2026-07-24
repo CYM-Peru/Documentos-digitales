@@ -1,6 +1,6 @@
-# 📊 Reporte de Validación de Facturas - 2025-11-11
+# Reporte de Validación de Facturas - 2025-11-11
 
-## 🔍 Resumen Ejecutivo
+## Resumen Ejecutivo
 
 **Total facturas analizadas:** 5
 **Validadas correctamente:** 1 (B003-00857663)
@@ -9,11 +9,11 @@
 
 ---
 
-## ✅ Facturas VÁLIDAS (1)
+## Facturas VÁLIDAS (1)
 
 ### 1. B003-00857663 - SERVICENTRO SHALOM SAC
 ```
-✅ Estado: VÁLIDO en SUNAT
+Estado: VÁLIDO en SUNAT
 RUC: 20510957581
 Total: S/ 118.88
 Problema encontrado: Fecha invertida (corregida)
@@ -22,9 +22,9 @@ Solución: Revalidada con fecha correcta 03/11/2025
 
 ---
 
-## ❌ Facturas NO ENCONTRADAS en SUNAT (4)
+## Facturas NO ENCONTRADAS en SUNAT (4)
 
-### 1. E001-9 - Recibo por Honorarios ⚠️
+### 1. E001-9 - Recibo por Honorarios
 
 ```yaml
 RUC Emisor: 10753667291 (DNI: 10753667291)
@@ -42,10 +42,10 @@ Error SUNAT: "tipo de comprobante es incorrecto: 12"
 ```
 
 **Análisis:**
-- ✅ Los Recibos por Honorarios (código 12) **NO son validables** en la API de SUNAT
-- ✅ Esta API solo valida: Facturas (01), Boletas (03), Notas de Crédito (07), Notas de Débito (08)
-- ⚠️ Los RH se validan en el sistema de SUNAT Operaciones en Línea (SOL)
-- 📝 Este comprobante **podría ser válido**, pero no podemos verificarlo automáticamente
+- Los Recibos por Honorarios (código 12) **NO son validables** en la API de SUNAT
+- Esta API solo valida: Facturas (01), Boletas (03), Notas de Crédito (07), Notas de Débito (08)
+- Los RH se validan en el sistema de SUNAT Operaciones en Línea (SOL)
+- Este comprobante **podría ser válido**, pero no podemos verificarlo automáticamente
 
 **Recomendación:**
 - Validar manualmente en SUNAT SOL (https://www.sunat.gob.pe)
@@ -70,9 +70,9 @@ Estación: E/S CANADA - Av Canada con Victor Alzamora, La Victoria
 ```
 
 **Intentos de validación:**
-- ❌ Fecha original: 03/11/2025
-- ❌ Fecha invertida: 11/03/2025
-- ❌ Variaciones de monto: ±0.01, ±0.02
+- Fecha original: 03/11/2025
+- Fecha invertida: 11/03/2025
+- Variaciones de monto: ±0.01, ±0.02
 
 **Posibles causas:**
 1. **Comprobante no emitido electrónicamente** - Podría ser boleta física sin envío a SUNAT
@@ -95,7 +95,7 @@ RUC: 20510105584
 Razón Social: REPRESENTACIONES INTIFARMA EIRL
 Tipo: BOLETA DE VENTA ELECTRONICA (03)
 Serie-Número: B022-7932
-Fecha: 27/10/2023 ⚠️ (hace 2 años)
+Fecha: 27/10/2023 (hace 2 años)
 Total: S/ 59.50
 Subtotal: S/ 50.42
 IGV: S/ 9.08
@@ -104,7 +104,7 @@ Producto: SYSTALIN ULTRA SOL OFTXIONL
 
 **Problema principal:**
 ```
-⚠️ Fecha: 27/10/2023 (hace 2 años)
+Fecha: 27/10/2023 (hace 2 años)
 ```
 
 **Análisis:**
@@ -129,14 +129,14 @@ Serie-Número: F216-00615007
 Fecha: 05/11/2025
 Total: S/ 35.48
 Subtotal: S/ 35.48
-IGV: null ⚠️
+IGV: null
 Concepto: GASTOS DE NACIONALIZACION
 ```
 
 **Problemas detectados:**
-- ❌ IGV es null (debería tener valor o ser 0)
-- ⚠️ Factura de "gastos de nacionalización" (puede ser documento interno)
-- ⚠️ No encontrada con fecha original ni invertida
+- IGV es null (debería tener valor o ser 0)
+- Factura de "gastos de nacionalización" (puede ser documento interno)
+- No encontrada con fecha original ni invertida
 
 **Posibles causas:**
 1. **Documento interno no electrónico** - Factura interna de Azaleia
@@ -156,19 +156,19 @@ Concepto: GASTOS DE NACIONALIZACION
 ```yaml
 RUC: 10720975896 (DNI)
 Razón Social: LARA CAPCHA XIOMARA GERALDINE
-Tipo: FACTURA ELECTRÓNICA (01) ⚠️ Incorrecto
+Tipo: FACTURA ELECTRÓNICA (01) Incorrecto
 Serie-Número: E001-1279
-Fecha: 29/10/2005 ⚠️ ¡Año 2005!
+Fecha: 29/10/2005 ¡Año 2005!
 Total: NULL
 Subtotal: NULL
 IGV: NULL
 ```
 
 **Problemas críticos:**
-- ❌ Fecha: **2005** (hace 20 años!) - Error de IA
-- ❌ Montos NULL - OCR no extrajo valores
-- ❌ DNI pretendiendo ser factura - Personas naturales no emiten facturas
-- ✅ Probablemente es: **Recibo por Honorarios** (E001)
+- Fecha: **2005** (hace 20 años!) - Error de IA
+- Montos NULL - OCR no extrajo valores
+- DNI pretendiendo ser factura - Personas naturales no emiten facturas
+- Probablemente es: **Recibo por Honorarios** (E001)
 
 **Análisis:**
 - Serie E001 = Recibo Electrónico (no factura)
@@ -183,15 +183,15 @@ IGV: NULL
 
 ---
 
-## 📊 Análisis General
+## Análisis General
 
 ### Tipos de Documentos
 
 | Tipo | Cantidad | Validable en API |
 |------|----------|------------------|
-| Factura Electrónica (01) | 2 | ✅ Sí |
-| Boleta Electrónica (03) | 2 | ✅ Sí |
-| Recibo por Honorarios (12) | 1 | ❌ No |
+| Factura Electrónica (01) | 2 | Sí |
+| Boleta Electrónica (03) | 2 | Sí |
+| Recibo por Honorarios (12) | 1 | No |
 
 ### Razones de No Validación
 
@@ -205,7 +205,7 @@ IGV: NULL
 
 ---
 
-## 🎯 Recomendaciones por Acción
+## Recomendaciones por Acción
 
 ### Acción Inmediata (Alta Prioridad)
 
@@ -264,7 +264,7 @@ IGV: NULL
 
 ---
 
-## 📝 Checklist de Verificación Manual
+## Checklist de Verificación Manual
 
 Para cada factura no válida, verificar:
 
@@ -277,7 +277,7 @@ Para cada factura no válida, verificar:
 
 ---
 
-## 🔧 Scripts Útiles
+## Scripts Útiles
 
 ```bash
 # Ver detalles de todas las facturas inválidas
@@ -295,14 +295,14 @@ npx tsx scripts/revalidate-invoice.ts
 
 ---
 
-## 📊 Resumen Final
+## Resumen Final
 
 | Estado | Cantidad | % |
 |--------|----------|---|
-| ✅ Válidas en SUNAT | 1 | 20% |
-| ❌ No encontradas | 4 | 80% |
-| ⚠️ Errores de OCR | 1 | 20% |
-| 🔒 No validables por API | 1 | 20% |
+| Válidas en SUNAT | 1 | 20% |
+| No encontradas | 4 | 80% |
+| Errores de OCR | 1 | 20% |
+| No validables por API | 1 | 20% |
 
 **Conclusión:**
 - **1 factura corregida** y validada exitosamente (B003-00857663)
@@ -314,4 +314,4 @@ npx tsx scripts/revalidate-invoice.ts
 
 **Fecha de reporte:** 2025-11-11
 **Sistema:** Invoice OCR System v1.1.1
-**Integración SUNAT:** ✅ Funcionando con reintentos inteligentes
+**Integración SUNAT:** Funcionando con reintentos inteligentes

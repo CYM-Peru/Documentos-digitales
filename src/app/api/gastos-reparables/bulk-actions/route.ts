@@ -5,6 +5,13 @@ import { prisma } from '@/lib/prisma'
 import { validateOrigin, CSRF_ERROR_RESPONSE } from '@/lib/csrf'
 import { rateLimitMiddleware, RATE_LIMIT_CONFIGS } from '@/lib/rate-limit'
 import { logBulk } from '@/services/audit'
+import { validateBody, bulkActionSchema } from '@/lib/schemas'
+import { createLogger } from '@/lib/logger'
+import { ApiError } from '@/lib/api-error'
+import { SqlServerService } from '@/services/sqlserver'
+import { decrypt } from '@/lib/encryption'
+
+const log = createLogger('api/gastos-reparables/bulk-actions')
 
 type BulkAction = 'APROBAR' | 'RECHAZAR' | 'DELETE'
 
@@ -33,10 +40,7 @@ export async function POST(request: NextRequest) {
     // Verificar que el usuario tiene permisos
     const allowedRoles = ['VERIFICADOR', 'SUPER_ADMIN', 'ORG_ADMIN', 'STAFF', 'APROBADOR']
     if (!allowedRoles.includes(session.user.role)) {
-      return NextResponse.json(
-        { error: 'No tienes permisos para realizar acciones masivas' },
-        { status: 403 }
-      )
+      return NextResponse.json({ error: 'No tienes permisos para realizar acciones masivas' }, { status: 403 })
     }
 
     // Rate limiting para operaciones bulk
@@ -44,29 +48,13 @@ export async function POST(request: NextRequest) {
     if (rateLimitResponse) return rateLimitResponse
 
     const body: BulkActionRequest = await request.json()
-    const { planillaIds, action, comentarios } = body
 
-    if (!planillaIds || !Array.isArray(planillaIds) || planillaIds.length === 0) {
-      return NextResponse.json(
-        { error: 'Se requiere al menos una planilla' },
-        { status: 400 }
-      )
+    const validation = validateBody(bulkActionSchema, body)
+    if (!validation.success) {
+      return NextResponse.json({ error: validation.error }, { status: 400 })
     }
 
-    // Límite de seguridad para operaciones bulk (previene DoS)
-    if (planillaIds.length > MAX_BULK_SIZE) {
-      return NextResponse.json(
-        { error: `Máximo ${MAX_BULK_SIZE} planillas por operación` },
-        { status: 400 }
-      )
-    }
-
-    if (!action) {
-      return NextResponse.json(
-        { error: 'Se requiere una acción' },
-        { status: 400 }
-      )
-    }
+    const { planillaIds, action, comentarios } = validation.data
 
     // Verificar que todas las planillas pertenecen a la organización
     const planillas = await prisma.gastoReparablePlanilla.findMany({
@@ -94,13 +82,10 @@ export async function POST(request: NextRequest) {
     switch (action) {
       case 'APROBAR': {
         // Solo aprobar las que están pendientes
-        const pendientes = planillas.filter(p => p.estadoAprobacion === 'PENDIENTE_APROBACION')
+        const pendientes = planillas.filter((p) => p.estadoAprobacion === 'PENDIENTE_APROBACION')
 
         if (pendientes.length === 0) {
-          return NextResponse.json(
-            { error: 'No hay gastos reparables pendientes para aprobar' },
-            { status: 400 }
-          )
+          return NextResponse.json({ error: 'No hay gastos reparables pendientes para aprobar' }, { status: 400 })
         }
 
         for (const planilla of pendientes) {
@@ -116,9 +101,76 @@ export async function POST(request: NextRequest) {
               },
             })
 
+            // Sync con SQL Server
+            try {
+              const settings = await prisma.organizationSettings.findFirst({
+                where: {
+                  organizationId: session.user.organizationId,
+                  sqlServerEnabled: true,
+                },
+              })
+              if (settings?.sqlServerHost) {
+                const sqlService = new SqlServerService({
+                  server: decrypt(settings.sqlServerHost),
+                  database: settings.sqlServerDatabase!,
+                  user: decrypt(settings.sqlServerUser!),
+                  password: decrypt(settings.sqlServerPassword!),
+                  port: settings.sqlServerPort || 1433,
+                  encrypt: settings.sqlServerEncrypt,
+                  trustServerCertificate: settings.sqlServerTrustCert,
+                })
+                const updatedPlanilla = await prisma.gastoReparablePlanilla.findUnique({
+                  where: { id: planilla.id },
+                  include: {
+                    items: true,
+                    user: { select: { name: true, email: true, sede: { select: { codLocal: true } } } },
+                  },
+                })
+                if (updatedPlanilla) {
+                  await sqlService.insertGastoReparablePlanilla({
+                    id: updatedPlanilla.id,
+                    nroPlanilla: updatedPlanilla.nroPlanilla || 'S/N',
+                    razonSocial: updatedPlanilla.razonSocial || undefined,
+                    ruc: updatedPlanilla.ruc || undefined,
+                    periodo: updatedPlanilla.periodo || undefined,
+                    fechaEmision: updatedPlanilla.fechaEmision || undefined,
+                    nombresApellidos: updatedPlanilla.nombresApellidos || undefined,
+                    cargo: updatedPlanilla.cargo || undefined,
+                    dni: updatedPlanilla.dni || undefined,
+                    centroCosto: updatedPlanilla.centroCosto || undefined,
+                    totalGeneral: Number(updatedPlanilla.totalGeneral),
+                    usuario: updatedPlanilla.user.email || 'SV',
+                    nroRendicion: updatedPlanilla.nroRendicion || undefined,
+                    nroCajaChica: updatedPlanilla.nroCajaChica || undefined,
+                    tipoOperacion:
+                      updatedPlanilla.tipoOperacion === 'RENDICION'
+                        ? 'RENDICION'
+                        : updatedPlanilla.tipoOperacion === 'CAJA_CHICA'
+                          ? 'CAJA_CHICA'
+                          : undefined,
+                    codLocal: updatedPlanilla.user.sede?.codLocal || '1',
+                    items: updatedPlanilla.items.map((item) => ({
+                      fechaGasto: item.fechaGasto || undefined,
+                      dia: item.dia || undefined,
+                      mes: item.mes || undefined,
+                      anio: item.anio || undefined,
+                      tipoDoc: item.tipoDoc || undefined,
+                      concepto: item.concepto || undefined,
+                      tipoGasto: item.tipoGasto || undefined,
+                      importe: Number(item.importe),
+                    })),
+                  })
+                }
+                await sqlService.close()
+              }
+            } catch (sqlErr) {
+              log.warn('Bulk approve: SQL Server sync failed for planilla', { id: planilla.id, error: sqlErr })
+            }
+
             result.affected++
           } catch (err: any) {
-            result.errors.push(`Error aprobando ${planilla.nroPlanilla}: ${err.message}`)
+            log.error('Error aprobando planilla', err)
+            result.errors.push(`Error aprobando ${planilla.nroPlanilla}: Error al procesar la acción`)
           }
         }
 
@@ -128,18 +180,15 @@ export async function POST(request: NextRequest) {
 
       case 'RECHAZAR': {
         // Solo rechazar las que están pendientes
-        const pendientes = planillas.filter(p => p.estadoAprobacion === 'PENDIENTE_APROBACION')
+        const pendientes = planillas.filter((p) => p.estadoAprobacion === 'PENDIENTE_APROBACION')
 
         if (pendientes.length === 0) {
-          return NextResponse.json(
-            { error: 'No hay gastos reparables pendientes para rechazar' },
-            { status: 400 }
-          )
+          return NextResponse.json({ error: 'No hay gastos reparables pendientes para rechazar' }, { status: 400 })
         }
 
         const updateResult = await prisma.gastoReparablePlanilla.updateMany({
           where: {
-            id: { in: pendientes.map(p => p.id) },
+            id: { in: pendientes.map((p) => p.id) },
             organizationId: session.user.organizationId,
           },
           data: {
@@ -161,10 +210,7 @@ export async function POST(request: NextRequest) {
       case 'DELETE': {
         // SUPER_ADMIN, STAFF y APROBADOR pueden eliminar
         if (!['SUPER_ADMIN', 'STAFF', 'APROBADOR'].includes(session.user.role)) {
-          return NextResponse.json(
-            { error: 'No tienes permisos para eliminar gastos reparables' },
-            { status: 403 }
-          )
+          return NextResponse.json({ error: 'No tienes permisos para eliminar gastos reparables' }, { status: 403 })
         }
 
         const deleteResult = await prisma.gastoReparablePlanilla.deleteMany({
@@ -183,34 +229,23 @@ export async function POST(request: NextRequest) {
       }
 
       default:
-        return NextResponse.json(
-          { error: 'Acción no reconocida' },
-          { status: 400 }
-        )
+        return NextResponse.json({ error: 'Acción no reconocida' }, { status: 400 })
     }
 
     // Registrar auditoría de la acción bulk
-    const auditAction = action === 'APROBAR' ? 'GASTO_BULK_APPROVE' :
-                        action === 'RECHAZAR' ? 'GASTO_BULK_REJECT' :
-                        'GASTO_BULK_DELETE'
-    await logBulk(
-      auditAction as any,
-      session,
-      'GastoReparablePlanilla',
-      planillaIds,
-      request,
-      { action, affected: result.affected, comentarios }
-    )
+    const auditAction =
+      action === 'APROBAR' ? 'GASTO_BULK_APPROVE' : action === 'RECHAZAR' ? 'GASTO_BULK_REJECT' : 'GASTO_BULK_DELETE'
+    await logBulk(auditAction as any, session, 'GastoReparablePlanilla', planillaIds, request, {
+      action,
+      affected: result.affected,
+      comentarios,
+    })
 
     return NextResponse.json({
       success: true,
       ...result,
     })
-  } catch (error: any) {
-    console.error('Bulk gastos reparables action error:', error)
-    return NextResponse.json(
-      { error: error.message || 'Error al realizar la acción' },
-      { status: 500 }
-    )
+  } catch (error) {
+    return ApiError.handle(error, 'gastos-reparables/bulk-actions', 'Error al realizar la acción')
   }
 }

@@ -8,9 +8,13 @@ import { GoogleSheetsService } from '@/services/google-sheets'
 import { SqlServerService } from '@/services/sqlserver'
 import { SunatService } from '@/services/sunat'
 import { DuplicateDetectionService } from '@/services/duplicateDetection'
+import { rateLimitMiddleware, RATE_LIMIT_CONFIGS } from '@/lib/rate-limit'
 import { writeFile, mkdir } from 'fs/promises'
 import { join } from 'path'
 import { existsSync } from 'fs'
+import { createLogger, getErrorMessage } from '@/lib/logger'
+
+const log = createLogger('api/invoices/upload-xml')
 
 export async function POST(request: NextRequest) {
   try {
@@ -19,6 +23,10 @@ export async function POST(request: NextRequest) {
     if (!session || !session.user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
+
+    // Rate limiting
+    const rateLimitResponse = rateLimitMiddleware(request, RATE_LIMIT_CONFIGS.upload, session.user.id)
+    if (rateLimitResponse) return rateLimitResponse
 
     const formData = await request.formData()
     const file = formData.get('file') as File
@@ -40,10 +48,7 @@ export async function POST(request: NextRequest) {
     })
 
     if (!settings) {
-      return NextResponse.json(
-        { error: 'Organization settings not configured' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: 'Organization settings not configured' }, { status: 400 })
     }
 
     // Leer contenido del XML
@@ -60,10 +65,10 @@ export async function POST(request: NextRequest) {
     }
 
     // Parsear XML
-    console.log('📄 Parseando XML UBL...')
+    log.info('Parseando XML UBL...')
     const ublData = await UBLXMLParser.parseInvoiceXML(xmlContent)
 
-    console.log('✅ XML parseado correctamente:', {
+    log.info('XML parseado correctamente', {
       serieNumero: ublData.serieNumero,
       rucEmisor: ublData.rucEmisor,
       razonSocial: ublData.razonSocialEmisor,
@@ -71,8 +76,8 @@ export async function POST(request: NextRequest) {
       items: ublData.items.length,
     })
 
-    // Guardar XML en el servidor
-    const uploadDir = join(process.cwd(), 'public', 'uploads', session.user.organizationId, 'xmls')
+    // Guardar XML en el servidor (protegido, fuera de public/)
+    const uploadDir = join(process.cwd(), 'data', 'uploads', session.user.organizationId, 'xmls')
     if (!existsSync(uploadDir)) {
       await mkdir(uploadDir, { recursive: true })
     }
@@ -84,7 +89,7 @@ export async function POST(request: NextRequest) {
 
     const xmlUrl = `/api/uploads/${session.user.organizationId}/xmls/${fileName}`
 
-    console.log('💾 XML guardado en:', xmlUrl)
+    log.info('XML guardado en', { xmlUrl })
 
     // Convertir fecha ISO a Date
     let invoiceDate: Date | undefined
@@ -92,7 +97,7 @@ export async function POST(request: NextRequest) {
       try {
         invoiceDate = new Date(ublData.issueDate)
       } catch (error) {
-        console.warn('⚠️ No se pudo convertir fecha:', ublData.issueDate)
+        log.warn('No se pudo convertir fecha', { issueDate: ublData.issueDate })
       }
     }
 
@@ -104,7 +109,7 @@ export async function POST(request: NextRequest) {
     else if (documentTypeCode === '08') documentType = 'Nota de Débito'
 
     // ═══════════════════════════════════════════════════════════════════
-    // 🔍 VERIFICACIÓN DE DUPLICADOS
+    // VERIFICACIÓN DE DUPLICADOS
     // ═══════════════════════════════════════════════════════════════════
     let duplicateInfo: any = null
 
@@ -127,7 +132,7 @@ export async function POST(request: NextRequest) {
         },
       }
 
-      console.log('⚠️ DUPLICADO DETECTADO:', duplicateInfo)
+      log.warn('DUPLICADO DETECTADO', duplicateInfo)
     }
 
     // Crear registro de factura
@@ -169,20 +174,22 @@ export async function POST(request: NextRequest) {
         duplicateDetectionMethod: duplicateInfo?.detectionMethod || null,
 
         // Datos del XML UBL (convertir a JSON puro para Prisma)
-        ocrData: JSON.parse(JSON.stringify({
-          source: 'xml-ubl',
-          ublData: ublData,
-          items: ublData.items,
-        })),
+        ocrData: JSON.parse(
+          JSON.stringify({
+            source: 'xml-ubl',
+            ublData: ublData,
+            items: ublData.items,
+          })
+        ),
         rawOcrResponse: JSON.parse(JSON.stringify(ublData)),
       },
       include: { organization: true, user: true },
     })
 
-    console.log('✅ Factura creada con ID:', invoice.id)
+    log.info('Factura creada con ID', { id: invoice.id })
 
     // ═══════════════════════════════════════════════════════════════════
-    // 🧠 VALIDACIÓN INTELIGENTE SUNAT (opcional, solo si no es duplicado)
+    // VALIDACIÓN INTELIGENTE SUNAT (opcional, solo si no es duplicado)
     // ═══════════════════════════════════════════════════════════════════
     if (
       !duplicateInfo?.isDuplicate &&
@@ -192,7 +199,7 @@ export async function POST(request: NextRequest) {
       settings.sunatRuc
     ) {
       try {
-        console.log('🧠 Validando comprobante con SUNAT...')
+        log.info('Validando comprobante con SUNAT...')
 
         const sunatService = new SunatService({
           clientId: decrypt(settings.sunatClientId),
@@ -226,23 +233,23 @@ export async function POST(request: NextRequest) {
             },
           })
 
-          console.log(
-            `✅ SUNAT - Verificación: ${interpretacion.mensaje} (${intentos} intentos${
-              variacionUsada ? `, ${variacionUsada}` : ''
-            })`
-          )
+          log.info('SUNAT - Verificación', {
+            mensaje: interpretacion.mensaje,
+            intentos,
+            variacion: variacionUsada,
+          })
         }
       } catch (error) {
-        console.error('❌ SUNAT - Error en validación:', error)
+        log.error('SUNAT - Error en validación', error)
       }
     }
 
     // ═══════════════════════════════════════════════════════════════════
-    // 📊 ENVIAR A GOOGLE SHEETS
+    // ENVIAR A GOOGLE SHEETS
     // ═══════════════════════════════════════════════════════════════════
     if (settings.googleServiceAccount && settings.googleSheetsId) {
       try {
-        console.log('📊 Enviando a Google Sheets...')
+        log.info('Enviando a Google Sheets...')
         const googleService = new GoogleSheetsService({
           serviceAccount: decryptObject(settings.googleServiceAccount),
           sheetsId: settings.googleSheetsId,
@@ -255,9 +262,9 @@ export async function POST(request: NextRequest) {
           vendorName: invoice.vendorName ?? undefined,
           invoiceNumber: invoice.invoiceNumber ?? undefined,
           invoiceDate: invoice.invoiceDate ?? undefined,
-          totalAmount: invoice.totalAmount ?? undefined,
+          totalAmount: invoice.totalAmount != null ? Number(invoice.totalAmount) : undefined,
           currency: invoice.currency ?? undefined,
-          taxAmount: invoice.taxAmount ?? undefined,
+          taxAmount: invoice.taxAmount != null ? Number(invoice.taxAmount) : undefined,
           imageUrl: `${process.env.NEXTAUTH_URL}${xmlUrl}`,
           createdAt: invoice.createdAt,
           documentType: invoice.documentType ?? undefined,
@@ -268,9 +275,9 @@ export async function POST(request: NextRequest) {
           rucReceptor: invoice.rucReceptor ?? undefined,
           razonSocialReceptor: invoice.razonSocialReceptor ?? undefined,
           serieNumero: invoice.serieNumero ?? undefined,
-          subtotal: invoice.subtotal ?? undefined,
-          igvTasa: invoice.igvTasa ?? undefined,
-          igvMonto: invoice.igvMonto ?? undefined,
+          subtotal: invoice.subtotal != null ? Number(invoice.subtotal) : undefined,
+          igvTasa: invoice.igvTasa != null ? Number(invoice.igvTasa) : undefined,
+          igvMonto: invoice.igvMonto != null ? Number(invoice.igvMonto) : undefined,
           sunatVerified: invoice.sunatVerified ?? undefined,
           sunatEstadoCp: invoice.sunatEstadoCp ?? undefined,
           sunatEstadoRuc: invoice.sunatEstadoRuc ?? undefined,
@@ -285,14 +292,14 @@ export async function POST(request: NextRequest) {
           data: { googleSheetsRowId: rowId },
         })
 
-        console.log('✅ Google Sheets - Guardado correctamente')
-      } catch (error: any) {
-        console.error('❌ Google Sheets error:', error.message)
+        log.info('Google Sheets - Guardado correctamente')
+      } catch (error) {
+        log.error('Google Sheets error', { message: getErrorMessage(error) })
       }
     }
 
     // ═══════════════════════════════════════════════════════════════════
-    // 🗄️ ENVIAR A SQL SERVER
+    // ENVIAR A SQL SERVER
     // ═══════════════════════════════════════════════════════════════════
     if (
       settings.sqlServerEnabled &&
@@ -302,7 +309,7 @@ export async function POST(request: NextRequest) {
       settings.sqlServerPassword
     ) {
       try {
-        console.log('🗄️ Enviando a SQL Server...')
+        log.info('Enviando a SQL Server...')
         const sqlService = new SqlServerService({
           server: decrypt(settings.sqlServerHost),
           database: settings.sqlServerDatabase,
@@ -332,9 +339,9 @@ export async function POST(request: NextRequest) {
           serieNumero: invoice.serieNumero ?? undefined,
           documentType: invoice.documentType ?? undefined,
           documentTypeCode: invoice.documentTypeCode ?? undefined,
-          subtotal: invoice.subtotal ?? undefined,
-          igvMonto: invoice.igvMonto ?? undefined,
-          totalAmount: invoice.totalAmount ?? undefined,
+          subtotal: invoice.subtotal != null ? Number(invoice.subtotal) : undefined,
+          igvMonto: invoice.igvMonto != null ? Number(invoice.igvMonto) : undefined,
+          totalAmount: invoice.totalAmount != null ? Number(invoice.totalAmount) : undefined,
           currency: invoice.currency ?? undefined,
           sunatVerified: invoice.sunatVerified ?? undefined,
           sunatEstadoCp: invoice.sunatEstadoCp ?? undefined,
@@ -344,9 +351,9 @@ export async function POST(request: NextRequest) {
         })
 
         await sqlService.close()
-        console.log('✅ SQL Server - Guardado correctamente')
-      } catch (error: any) {
-        console.error('❌ SQL Server error:', error.message)
+        log.info('SQL Server - Guardado correctamente')
+      } catch (error) {
+        log.error('SQL Server error', { message: getErrorMessage(error) })
       }
     }
 
@@ -363,11 +370,8 @@ export async function POST(request: NextRequest) {
         items: ublData.items,
       },
     })
-  } catch (error: any) {
-    console.error('XML upload error:', error)
-    return NextResponse.json(
-      { error: error.message || 'Failed to process XML' },
-      { status: 500 }
-    )
+  } catch (error) {
+    log.error('XML upload error', error)
+    return NextResponse.json({ error: 'Error al procesar XML' }, { status: 500 })
   }
 }

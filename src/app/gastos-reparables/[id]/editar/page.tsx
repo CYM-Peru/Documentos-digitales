@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter, useParams } from 'next/navigation'
+import { toast } from '@/lib/toast'
+import { apiUrl } from '@/lib/api-url'
 
 interface GastoReparableItem {
   id?: string
@@ -55,11 +57,11 @@ export default function EditarGastoReparablePage() {
   const cargarPlanilla = async () => {
     try {
       setLoading(true)
-      const response = await fetch(`/api/gastos-reparables/${planillaId}`)
+      const response = await fetch(apiUrl(`/api/gastos-reparables/${planillaId}`))
       const data = await response.json()
 
       if (!data.success) {
-        alert('Error al cargar la planilla')
+        toast.error('Error al cargar la planilla')
         router.push('/')
         return
       }
@@ -72,20 +74,18 @@ export default function EditarGastoReparablePage() {
       const isCreator = p.userId === session?.user?.id
 
       if (!isAdmin && !isCreator) {
-        alert('No tienes permisos para editar esta planilla')
+        toast.warning('No tienes permisos para editar esta planilla')
         router.push('/')
         return
       }
 
-      const editableStates = isAdmin
-        ? ['RECHAZADA', 'PENDIENTE_APROBACION']
-        : ['RECHAZADA']
+      const editableStates = isAdmin ? ['RECHAZADA', 'PENDIENTE_APROBACION'] : ['RECHAZADA']
 
       if (!editableStates.includes(p.estadoAprobacion)) {
         const msg = isAdmin
           ? 'Solo puedes editar planillas pendientes o rechazadas'
           : 'Solo puedes editar planillas rechazadas'
-        alert(msg)
+        toast.warning(msg)
         router.push('/')
         return
       }
@@ -103,27 +103,28 @@ export default function EditarGastoReparablePage() {
 
       // Cargar items
       if (p.items && p.items.length > 0) {
-        setItems(p.items.map((item: any) => ({
-          id: item.id,
-          dia: item.dia,
-          mes: item.mes,
-          anio: item.anio,
-          fechaGasto: item.fechaGasto ? new Date(item.fechaGasto).toISOString().split('T')[0] : '',
-          tipoDoc: item.tipoDoc || '',
-          concepto: item.concepto || '',
-          tipoGasto: item.tipoGasto || '',
-          importe: item.importe || 0,
-        })))
+        setItems(
+          p.items.map((item: any) => ({
+            id: item.id,
+            dia: item.dia,
+            mes: item.mes,
+            anio: item.anio,
+            fechaGasto: item.fechaGasto ? new Date(item.fechaGasto).toISOString().split('T')[0] : '',
+            tipoDoc: item.tipoDoc || '',
+            concepto: item.concepto || '',
+            tipoGasto: item.tipoGasto || '',
+            importe: item.importe || 0,
+          }))
+        )
       }
 
       // Cargar campos con error
       if (p.camposConError && Array.isArray(p.camposConError)) {
         setCamposConError(p.camposConError)
       }
-
     } catch (error) {
       console.error('Error cargando planilla:', error)
-      alert('Error al cargar la planilla')
+      toast.error('Error al cargar la planilla')
       router.push('/')
     } finally {
       setLoading(false)
@@ -131,13 +132,16 @@ export default function EditarGastoReparablePage() {
   }
 
   const agregarItem = () => {
-    setItems([...items, {
-      fechaGasto: new Date().toISOString().split('T')[0],
-      tipoDoc: '',
-      concepto: '',
-      tipoGasto: '',
-      importe: 0,
-    }])
+    setItems([
+      ...items,
+      {
+        fechaGasto: new Date().toISOString().split('T')[0],
+        tipoDoc: '',
+        concepto: '',
+        tipoGasto: '',
+        importe: 0,
+      },
+    ])
   }
 
   const eliminarItem = (index: number) => {
@@ -156,19 +160,19 @@ export default function EditarGastoReparablePage() {
 
   const handleGuardar = async () => {
     if (!nombresApellidos || !cargo || !dni) {
-      alert('Por favor completa los campos obligatorios')
+      toast.warning('Por favor completa los campos obligatorios')
       return
     }
 
     if (items.length === 0) {
-      alert('Debes agregar al menos un item de gasto')
+      toast.warning('Debes agregar al menos un item de gasto')
       return
     }
 
     try {
       setSaving(true)
 
-      const response = await fetch(`/api/gastos-reparables/${planillaId}`, {
+      const response = await fetch(apiUrl(`/api/gastos-reparables/${planillaId}`), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -189,13 +193,13 @@ export default function EditarGastoReparablePage() {
       const data = await response.json()
 
       if (data.success) {
-        alert('Planilla actualizada correctamente. Ahora esta pendiente de aprobacion nuevamente.')
+        toast.success('Planilla actualizada correctamente. Ahora esta pendiente de aprobacion nuevamente.')
         router.push('/')
       } else {
-        alert(data.error || 'Error al actualizar la planilla')
+        toast.error(data.error || 'Error al actualizar la planilla')
       }
     } catch (error: any) {
-      alert(error.message || 'Error al actualizar')
+      toast.error(error.message || 'Error al actualizar')
     } finally {
       setSaving(false)
     }
@@ -230,12 +234,8 @@ export default function EditarGastoReparablePage() {
             </svg>
             Regresar
           </button>
-          <h1 className="text-3xl md:text-4xl font-bold text-gray-900 mb-2">
-            Editar Gasto Reparable
-          </h1>
-          <p className="text-gray-600">
-            Planilla N° {nroPlanilla} - Corrige los campos y vuelve a enviar
-          </p>
+          <h1 className="text-3xl md:text-4xl font-bold text-gray-900 mb-2">Editar Gasto Reparable</h1>
+          <p className="text-gray-600">Planilla N° {nroPlanilla} - Corrige los campos y vuelve a enviar</p>
         </div>
 
         {/* Alerta de campos con error */}
@@ -243,7 +243,11 @@ export default function EditarGastoReparablePage() {
           <div className="mb-6 bg-red-50 border-2 border-red-300 rounded-xl p-6">
             <h3 className="font-bold text-red-900 mb-2 flex items-center gap-2">
               <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
+                <path
+                  fillRule="evenodd"
+                  d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z"
+                  clipRule="evenodd"
+                />
               </svg>
               Campos con errores detectados
             </h3>
@@ -337,7 +341,8 @@ export default function EditarGastoReparablePage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Nombres y Apellidos * {tieneCampoError('nombresApellidos') && <span className="text-red-600">ERROR</span>}
+                  Nombres y Apellidos *{' '}
+                  {tieneCampoError('nombresApellidos') && <span className="text-red-600">ERROR</span>}
                 </label>
                 <input
                   type="text"
@@ -403,10 +408,14 @@ export default function EditarGastoReparablePage() {
               </div>
             ) : (
               items.map((item, index) => (
-                <div key={index} className={`mb-4 p-4 border-2 rounded-xl ${tieneCampoError(`item_${index}`) ? 'border-red-500 bg-red-50' : 'border-gray-200 bg-gray-50'}`}>
+                <div
+                  key={index}
+                  className={`mb-4 p-4 border-2 rounded-xl ${tieneCampoError(`item_${index}`) ? 'border-red-500 bg-red-50' : 'border-gray-200 bg-gray-50'}`}
+                >
                   <div className="flex items-center justify-between mb-3">
                     <h4 className="font-semibold text-gray-800">
-                      Item {index + 1} {tieneCampoError(`item_${index}`) && <span className="text-red-600">- ERROR</span>}
+                      Item {index + 1}{' '}
+                      {tieneCampoError(`item_${index}`) && <span className="text-red-600">- ERROR</span>}
                     </h4>
                     <button
                       onClick={() => eliminarItem(index)}

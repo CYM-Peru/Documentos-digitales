@@ -4,6 +4,9 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { SqlServerService } from '@/services/sqlserver'
 import { decrypt } from '@/lib/encryption'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('api/rendiciones')
 
 /**
  * GET /api/rendiciones - Obtiene las rendiciones del usuario logueado
@@ -27,9 +30,7 @@ export async function GET(request: NextRequest) {
     // Si se pasa 'false', retorna false (solo cerradas)
     // Si se pasa 'null', retorna null (todas)
     const soloAbiertas: boolean | null =
-      soloAbiertasParam === null ? true :
-      soloAbiertasParam === 'null' ? null :
-      soloAbiertasParam !== 'false'
+      soloAbiertasParam === null ? true : soloAbiertasParam === 'null' ? null : soloAbiertasParam !== 'false'
 
     // Modo trabajo: filtrar solo las del usuario aunque sea admin
     const modoTrabajo = searchParams.get('modoTrabajo') === 'true'
@@ -37,13 +38,19 @@ export async function GET(request: NextRequest) {
     // Filtro por usuario específico (para admins que quieren ver de otro usuario)
     const filterByUser = searchParams.get('filterByUser') || ''
 
-    // Obtener configuración de SQL Server
-    const settings = await prisma.organizationSettings.findFirst({
-      where: {
-        organizationId: session.user.organizationId,
-        sqlServerEnabled: true,
-      },
-    })
+    // settings y user son consultas Prisma independientes -> en paralelo (ahorra 1 round-trip PG)
+    const [settings, user] = await Promise.all([
+      prisma.organizationSettings.findFirst({
+        where: {
+          organizationId: session.user.organizationId,
+          sqlServerEnabled: true,
+        },
+      }),
+      prisma.user.findUnique({
+        where: { id: session.user.id },
+        select: { username: true, email: true },
+      }),
+    ])
 
     if (!settings?.sqlServerHost) {
       return NextResponse.json({
@@ -52,34 +59,14 @@ export async function GET(request: NextRequest) {
       })
     }
 
-    // Verificar si el usuario puede ver TODAS las rendiciones
-    // STAFF, SUPER_ADMIN, VERIFICADOR y APROBADOR ven todas, los demás solo las suyas
+    // STAFF, SUPER_ADMIN, VERIFICADOR y APROBADOR ven todas; los demás solo las suyas
     const canViewAll = ['SUPER_ADMIN', 'STAFF', 'VERIFICADOR', 'APROBADOR'].includes(session.user.role)
-
-    // Obtener el username del usuario desde la base de datos
-    const user = await prisma.user.findUnique({
-      where: { id: session.user.id },
-      select: { username: true, email: true },
-    })
-
-    // Usar el username del usuario, o extraer del email como fallback
+    // Username del usuario, o extraído del email como fallback
     const username = user?.username || user?.email?.split('@')[0] || ''
 
-    console.log('📋📋📋 [RENDICIONES API] ===== INICIO =====')
-    console.log('📋 User email:', user?.email)
-    console.log('📋 Username (de DB):', user?.username)
-    console.log('📋 Username usado:', username)
-    console.log('📋 User role:', session.user.role)
-    console.log('📋 Can view all:', canViewAll)
-    console.log('📋 Solo abiertas:', soloAbiertas)
-    console.log('📋 Modo trabajo:', modoTrabajo)
-
     if (!canViewAll && !username) {
-      console.log('❌ Username vacío y no puede ver todas!')
-      return NextResponse.json(
-        { error: 'Usuario sin username asignado' },
-        { status: 400 }
-      )
+      log.error('Username vacío y no puede ver todas!')
+      return NextResponse.json({ error: 'Usuario sin username asignado' }, { status: 400 })
     }
 
     // Conectar a SQL Server
@@ -106,18 +93,13 @@ export async function GET(request: NextRequest) {
     } else if (!canViewAll) {
       filterUsername = username
     }
-    console.log('📋 Llamando a getRendicionesPendientes con username:', filterUsername || 'TODAS (sin filtro)')
-
     // Obtener rendiciones (con filtro de estado)
     const rendiciones = await sqlService.getRendicionesPendientes(filterUsername, soloAbiertas)
 
-    console.log('📋 Resultado de getRendicionesPendientes:', JSON.stringify(rendiciones, null, 2))
-    console.log('📋 Número de rendiciones encontradas:', rendiciones.length)
+    log.info('Rendiciones encontradas', { count: rendiciones.length })
 
-    // Cerrar conexión
+    // Cerrar conexión (no-op sobre el pool cacheado; solo suelta la referencia)
     await sqlService.close()
-
-    console.log('📋📋📋 [RENDICIONES API] ===== FIN =====')
 
     return NextResponse.json({
       success: true,
@@ -126,11 +108,8 @@ export async function GET(request: NextRequest) {
       soloAbiertas,
       modoTrabajo,
     })
-  } catch (error: any) {
-    console.error('Get rendiciones error:', error)
-    return NextResponse.json(
-      { error: error.message || 'Failed to get rendiciones' },
-      { status: 500 }
-    )
+  } catch (error) {
+    log.error('Get rendiciones error', error)
+    return NextResponse.json({ error: 'Error al obtener rendiciones' }, { status: 500 })
   }
 }

@@ -6,6 +6,9 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { createLogger } from './logger'
+
+const log = createLogger('rate-limit')
 
 interface RateLimitEntry {
   count: number
@@ -16,14 +19,18 @@ interface RateLimitEntry {
 const rateLimitStore = new Map<string, RateLimitEntry>()
 
 // Limpieza periódica de entradas expiradas (cada 5 minutos)
-setInterval(() => {
-  const now = Date.now()
-  for (const [key, entry] of rateLimitStore.entries()) {
-    if (entry.resetTime < now) {
-      rateLimitStore.delete(key)
+// .unref() evita que el timer mantenga vivo el proceso de Node.js
+setInterval(
+  () => {
+    const now = Date.now()
+    for (const [key, entry] of rateLimitStore.entries()) {
+      if (entry.resetTime < now) {
+        rateLimitStore.delete(key)
+      }
     }
-  }
-}, 5 * 60 * 1000)
+  },
+  5 * 60 * 1000
+).unref()
 
 export interface RateLimitConfig {
   /** Número máximo de requests permitidos en la ventana */
@@ -48,9 +55,9 @@ export const RATE_LIMIT_CONFIGS = {
     windowMs: 60 * 60 * 1000, // 1 hora
     prefix: 'pwd-reset',
   },
-  // Upload: 30 uploads por minuto por usuario
+  // Upload: 5 uploads por minuto por usuario (reducido de 30 para prevenir OOM por OCR concurrente)
   upload: {
-    maxRequests: 30,
+    maxRequests: 5,
     windowMs: 60 * 1000, // 1 minuto
     prefix: 'upload',
   },
@@ -59,6 +66,12 @@ export const RATE_LIMIT_CONFIGS = {
     maxRequests: 10,
     windowMs: 60 * 1000, // 1 minuto
     prefix: 'bulk',
+  },
+  // OCR: 10 procesados por minuto (consume API externa costosa)
+  ocr: {
+    maxRequests: 10,
+    windowMs: 60 * 1000, // 1 minuto
+    prefix: 'ocr',
   },
   // API general: 100 requests por minuto
   api: {
@@ -77,9 +90,7 @@ export function getClientIdentifier(request: NextRequest, userId?: string): stri
 
   // Usar IP como fallback
   const forwarded = request.headers.get('x-forwarded-for')
-  const ip = forwarded ? forwarded.split(',')[0].trim() :
-             request.headers.get('x-real-ip') ||
-             'unknown'
+  const ip = forwarded ? forwarded.split(',')[0].trim() : request.headers.get('x-real-ip') || 'unknown'
   return ip
 }
 
@@ -131,7 +142,7 @@ export function rateLimitMiddleware(
   const result = checkRateLimit(identifier, config)
 
   if (!result.allowed) {
-    console.warn(`⚠️ Rate limit excedido: ${config.prefix || 'default'} - ${identifier}`)
+    log.warn(`Rate limit excedido: ${config.prefix || 'default'} - ${identifier}`)
     return NextResponse.json(
       {
         error: 'Demasiadas solicitudes. Por favor espera antes de intentar de nuevo.',
@@ -157,11 +168,7 @@ export function rateLimitMiddleware(
 /**
  * Helper para agregar headers de rate limit a respuestas exitosas
  */
-export function addRateLimitHeaders(
-  response: NextResponse,
-  config: RateLimitConfig,
-  identifier: string
-): NextResponse {
+export function addRateLimitHeaders(response: NextResponse, config: RateLimitConfig, identifier: string): NextResponse {
   const key = `${config.prefix || 'default'}:${identifier}`
   const entry = rateLimitStore.get(key)
 

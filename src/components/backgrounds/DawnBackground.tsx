@@ -18,7 +18,7 @@ export default function DawnBackground() {
     }
 
     generateBirds()
-    const interval = setInterval(generateBirds, 30000) // Regenerar cada 30s
+    const interval = setInterval(generateBirds, 60000) // Reduced frequency: 60s
 
     return () => clearInterval(interval)
   }, [])
@@ -158,7 +158,8 @@ export default function DawnBackground() {
         }
 
         @keyframes flapLeft {
-          0%, 100% {
+          0%,
+          100% {
             transform: rotateY(0deg);
           }
           50% {
@@ -167,7 +168,8 @@ export default function DawnBackground() {
         }
 
         @keyframes flapRight {
-          0%, 100% {
+          0%,
+          100% {
             transform: rotateY(0deg);
           }
           50% {
@@ -176,7 +178,8 @@ export default function DawnBackground() {
         }
 
         @keyframes sunRays {
-          0%, 100% {
+          0%,
+          100% {
             opacity: 0.3;
             transform: rotate(var(--rotation)) translateX(-50%) scaleY(1);
           }
@@ -187,7 +190,8 @@ export default function DawnBackground() {
         }
 
         @keyframes twinkle {
-          0%, 100% {
+          0%,
+          100% {
             opacity: 0;
             transform: scale(0.5);
           }

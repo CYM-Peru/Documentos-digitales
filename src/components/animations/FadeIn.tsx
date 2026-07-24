@@ -1,7 +1,7 @@
 'use client'
 
-import { motion, useInView } from 'framer-motion'
-import { useRef, ReactNode } from 'react'
+import gsap from 'gsap'
+import { useRef, useEffect, useState, ReactNode } from 'react'
 
 interface FadeInProps {
   children: ReactNode
@@ -12,21 +12,35 @@ interface FadeInProps {
 
 /**
  * Componente que hace fade-in cuando aparece en viewport
- * Inspirado en TyT Center animations
  */
 export function FadeIn({ children, delay = 0, duration = 0.8, className = '' }: FadeInProps) {
-  const ref = useRef(null)
-  const isInView = useInView(ref, { once: true, amount: 0.1 })
+  const ref = useRef<HTMLDivElement>(null)
+  const [hasAnimated, setHasAnimated] = useState(false)
+
+  useEffect(() => {
+    const el = ref.current
+    if (!el || hasAnimated) return
+
+    gsap.set(el, { opacity: 0 })
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          gsap.to(el, { opacity: 1, duration, delay, ease: 'power2.out' })
+          setHasAnimated(true)
+          observer.disconnect()
+        }
+      },
+      { threshold: 0.1 }
+    )
+
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [delay, duration, hasAnimated])
 
   return (
-    <motion.div
-      ref={ref}
-      initial={{ opacity: 0 }}
-      animate={isInView ? { opacity: 1 } : { opacity: 0 }}
-      transition={{ duration, delay }}
-      className={className}
-    >
+    <div ref={ref} className={className}>
       {children}
-    </motion.div>
+    </div>
   )
 }

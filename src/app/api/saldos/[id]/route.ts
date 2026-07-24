@@ -3,12 +3,14 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { TipoMovimientoSaldo } from '@prisma/client'
+import { validateBody, saldoUpdateSchema } from '@/lib/schemas'
+import { createLogger } from '@/lib/logger'
+import { ApiError } from '@/lib/api-error'
+
+const log = createLogger('api/saldos/[id]')
 
 // GET: Obtener saldo específico con historial completo
-export async function GET(
-  request: Request,
-  { params }: { params: { id: string } }
-) {
+export async function GET(request: Request, { params }: { params: { id: string } }) {
   try {
     const session = await getServerSession(authOptions)
 
@@ -35,10 +37,10 @@ export async function GET(
                 id: true,
                 nombre: true,
                 codigo: true,
-                codLocal: true
-              }
-            }
-          }
+                codLocal: true,
+              },
+            },
+          },
         },
         movimientos: {
           orderBy: { createdAt: 'desc' },
@@ -52,10 +54,10 @@ export async function GET(
             createdAt: true,
             referenciaId: true,
             referenciaTipo: true,
-            realizadoPorId: true
-          }
-        }
-      }
+            realizadoPorId: true,
+          },
+        },
+      },
     })
 
     if (!saldo) {
@@ -63,7 +65,9 @@ export async function GET(
     }
 
     // Verificar permisos: solo staff/admin o el propio usuario puede ver el detalle
-    const canViewAll = ['SUPER_ADMIN', 'STAFF', 'APROBADOR', 'ORG_ADMIN'].includes(session.user.role)
+    const canViewAll = ['SUPER_ADMIN', 'STAFF', 'APROBADOR', 'ORG_ADMIN', 'SUPERVISOR_TIENDAS'].includes(
+      session.user.role
+    )
     const isOwner = saldo.userId === session.user.id
 
     if (!canViewAll && !isOwner) {
@@ -72,19 +76,12 @@ export async function GET(
 
     return NextResponse.json(saldo)
   } catch (error) {
-    console.error('Error al obtener saldo:', error)
-    return NextResponse.json(
-      { error: 'Error al obtener saldo' },
-      { status: 500 }
-    )
+    return ApiError.handle(error, 'api/saldos/[id]', 'Error al obtener saldo')
   }
 }
 
 // PUT: Actualizar saldo (asignar monto inicial o recargar) - solo STAFF/ADMIN
-export async function PUT(
-  request: Request,
-  { params }: { params: { id: string } }
-) {
+export async function PUT(request: Request, { params }: { params: { id: string } }) {
   try {
     const session = await getServerSession(authOptions)
 
@@ -93,34 +90,21 @@ export async function PUT(
     }
 
     // Solo STAFF, SUPER_ADMIN y ORG_ADMIN pueden modificar saldos
-    const canModify = ['SUPER_ADMIN', 'STAFF', 'ORG_ADMIN'].includes(session.user.role)
+    const canModify = ['SUPER_ADMIN', 'STAFF', 'ORG_ADMIN', 'SUPERVISOR_TIENDAS'].includes(session.user.role)
 
     if (!canModify) {
-      return NextResponse.json(
-        { error: 'No tiene permisos para modificar saldos' },
-        { status: 403 }
-      )
+      return NextResponse.json({ error: 'No tiene permisos para modificar saldos' }, { status: 403 })
     }
 
     const saldoId = params.id
     const body = await request.json()
 
-    const { accion, monto, descripcion } = body
-
-    // Validar datos de entrada
-    if (!accion || !['ASIGNAR', 'RECARGAR', 'AJUSTAR'].includes(accion)) {
-      return NextResponse.json(
-        { error: 'Acción inválida. Debe ser ASIGNAR, RECARGAR o AJUSTAR' },
-        { status: 400 }
-      )
+    const validation = validateBody(saldoUpdateSchema, body)
+    if (!validation.success) {
+      return NextResponse.json({ error: validation.error }, { status: 400 })
     }
 
-    if (!monto || typeof monto !== 'number' || monto <= 0) {
-      return NextResponse.json(
-        { error: 'Monto inválido. Debe ser un número positivo' },
-        { status: 400 }
-      )
-    }
+    const { accion, monto, descripcion } = validation.data
 
     // Buscar el saldo actual
     const saldoActual = await prisma.saldoCajaChica.findUnique({
@@ -130,10 +114,10 @@ export async function PUT(
           select: {
             id: true,
             name: true,
-            email: true
-          }
-        }
-      }
+            email: true,
+          },
+        },
+      },
     })
 
     if (!saldoActual) {
@@ -143,11 +127,11 @@ export async function PUT(
     // Determinar el tipo de movimiento y calcular nuevo saldo
     let tipoMovimiento: TipoMovimientoSaldo
     let nuevoSaldo: number
-    let montoAsignado: number = saldoActual.montoAsignado
+    let montoAsignado: number = Number(saldoActual.montoAsignado)
 
     switch (accion) {
       case 'ASIGNAR':
-        // Asignación inicial: establece el monto asignado y el saldo actual
+        // Asignacion inicial: establece el monto asignado y el saldo actual
         tipoMovimiento = TipoMovimientoSaldo.ASIGNACION_INICIAL
         nuevoSaldo = monto
         montoAsignado = monto
@@ -156,29 +140,23 @@ export async function PUT(
       case 'RECARGAR':
         // Recarga: suma al saldo actual
         tipoMovimiento = TipoMovimientoSaldo.RECARGA
-        nuevoSaldo = saldoActual.saldoActual + monto
-        montoAsignado = saldoActual.montoAsignado + monto
+        nuevoSaldo = Number(saldoActual.saldoActual) + monto
+        montoAsignado = Number(saldoActual.montoAsignado) + monto
         break
 
       case 'AJUSTAR':
         // Ajuste manual: puede ser positivo o negativo
         tipoMovimiento = TipoMovimientoSaldo.AJUSTE_MANUAL
-        nuevoSaldo = saldoActual.saldoActual + monto
+        nuevoSaldo = Number(saldoActual.saldoActual) + monto
         break
 
       default:
-        return NextResponse.json(
-          { error: 'Acción no soportada' },
-          { status: 400 }
-        )
+        return NextResponse.json({ error: 'Acción no soportada' }, { status: 400 })
     }
 
     // Validar que el saldo no quede negativo
     if (nuevoSaldo < 0) {
-      return NextResponse.json(
-        { error: 'El ajuste resultaría en un saldo negativo' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: 'El ajuste resultaría en un saldo negativo' }, { status: 400 })
     }
 
     // Realizar la actualización en una transacción
@@ -190,7 +168,7 @@ export async function PUT(
           montoAsignado,
           saldoActual: nuevoSaldo,
           fechaAsignacion: accion === 'ASIGNAR' ? new Date() : saldoActual.fechaAsignacion,
-          asignadoPorId: accion === 'ASIGNAR' ? session.user.id : saldoActual.asignadoPorId
+          asignadoPorId: accion === 'ASIGNAR' ? session.user.id : saldoActual.asignadoPorId,
         },
         include: {
           user: {
@@ -204,12 +182,12 @@ export async function PUT(
                   id: true,
                   nombre: true,
                   codigo: true,
-                  codLocal: true
-                }
-              }
-            }
-          }
-        }
+                  codLocal: true,
+                },
+              },
+            },
+          },
+        },
       })
 
       // 2. Crear el movimiento
@@ -221,8 +199,8 @@ export async function PUT(
           saldoAnterior: saldoActual.saldoActual,
           saldoNuevo: nuevoSaldo,
           descripcion: descripcion || `${accion} de S/ ${monto.toFixed(2)}`,
-          realizadoPorId: session.user.id
-        }
+          realizadoPorId: session.user.id,
+        },
       })
 
       return { saldo: saldoActualizado, movimiento }
@@ -231,22 +209,15 @@ export async function PUT(
     return NextResponse.json({
       success: true,
       message: `Saldo ${accion.toLowerCase()} exitosamente`,
-      data: resultado
+      data: resultado,
     })
   } catch (error) {
-    console.error('Error al actualizar saldo:', error)
-    return NextResponse.json(
-      { error: 'Error al actualizar saldo' },
-      { status: 500 }
-    )
+    return ApiError.handle(error, 'api/saldos/[id]', 'Error al actualizar saldo')
   }
 }
 
 // DELETE: Desactivar saldo (soft delete) - solo SUPER_ADMIN
-export async function DELETE(
-  request: Request,
-  { params }: { params: { id: string } }
-) {
+export async function DELETE(request: Request, { params }: { params: { id: string } }) {
   try {
     const session = await getServerSession(authOptions)
 
@@ -256,17 +227,14 @@ export async function DELETE(
 
     // Solo SUPER_ADMIN puede desactivar saldos
     if (session.user.role !== 'SUPER_ADMIN') {
-      return NextResponse.json(
-        { error: 'Solo el Super Admin puede desactivar saldos' },
-        { status: 403 }
-      )
+      return NextResponse.json({ error: 'Solo el Super Admin puede desactivar saldos' }, { status: 403 })
     }
 
     const saldoId = params.id
 
     // Verificar que el saldo existe
     const saldoExistente = await prisma.saldoCajaChica.findUnique({
-      where: { id: saldoId }
+      where: { id: saldoId },
     })
 
     if (!saldoExistente) {
@@ -276,19 +244,15 @@ export async function DELETE(
     // Desactivar el saldo (soft delete)
     const saldoDesactivado = await prisma.saldoCajaChica.update({
       where: { id: saldoId },
-      data: { activo: false }
+      data: { activo: false },
     })
 
     return NextResponse.json({
       success: true,
       message: 'Saldo desactivado exitosamente',
-      data: saldoDesactivado
+      data: saldoDesactivado,
     })
   } catch (error) {
-    console.error('Error al desactivar saldo:', error)
-    return NextResponse.json(
-      { error: 'Error al desactivar saldo' },
-      { status: 500 }
-    )
+    return ApiError.handle(error, 'api/saldos/[id]', 'Error al desactivar saldo')
   }
 }

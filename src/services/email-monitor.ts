@@ -1,6 +1,9 @@
 import Imap from 'imap'
 import { simpleParser, ParsedMail } from 'mailparser'
 import { promisify } from 'util'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('EmailMonitor')
 
 /**
  * Configuración del monitor de email
@@ -71,13 +74,13 @@ export class EmailMonitorService {
       })
 
       imap.once('ready', () => {
-        console.log('📧 Conectado al servidor de email')
+        log.info('Conectado al servidor de email')
         this.imap = imap
         resolve(imap)
       })
 
       imap.once('error', (err: Error) => {
-        console.error('❌ Error de conexión IMAP:', err)
+        log.error('Error de conexión IMAP', err)
         reject(err)
       })
 
@@ -87,7 +90,7 @@ export class EmailMonitorService {
 
   /**
    * Desconecta del servidor IMAP
-   * 🔧 Limpia explícitamente todos los listeners para evitar memory leaks
+   * Limpia explícitamente todos los listeners para evitar memory leaks
    */
   private disconnect(): void {
     if (this.imap) {
@@ -96,7 +99,7 @@ export class EmailMonitorService {
         this.imap.removeAllListeners()
         this.imap.end()
       } catch (err) {
-        console.error('Error al desconectar IMAP:', err)
+        log.error('Error al desconectar IMAP', err)
       } finally {
         this.imap = undefined
       }
@@ -119,12 +122,12 @@ export class EmailMonitorService {
       const uids = await search(['UNSEEN'])
 
       if (uids.length === 0) {
-        console.log('📭 No hay emails nuevos')
+        log.info('No hay emails nuevos')
         this.disconnect()
         return []
       }
 
-      console.log(`📬 ${uids.length} email(s) nuevo(s) encontrado(s)`)
+      log.info(`${uids.length} email(s) nuevo(s) encontrado(s)`)
 
       // Obtener emails
       const emails = await this.fetchEmails(imap, uids)
@@ -132,22 +135,28 @@ export class EmailMonitorService {
       // Filtrar emails con facturas
       const invoiceEmails = this.filterInvoiceEmails(emails)
 
-      console.log(`✅ ${invoiceEmails.length} email(s) con facturas detectado(s)`)
+      log.info(`${invoiceEmails.length} email(s) con facturas detectado(s)`)
 
       // Marcar como leído si está configurado
       if (this.config.markAsRead && invoiceEmails.length > 0) {
-        await this.markEmailsAsRead(imap, invoiceEmails.map((e) => e.emailId))
+        await this.markEmailsAsRead(
+          imap,
+          invoiceEmails.map((e) => e.emailId)
+        )
       }
 
       // Eliminar si está configurado
       if (this.config.deleteAfter && invoiceEmails.length > 0) {
-        await this.deleteEmails(imap, invoiceEmails.map((e) => e.emailId))
+        await this.deleteEmails(
+          imap,
+          invoiceEmails.map((e) => e.emailId)
+        )
       }
 
       this.disconnect()
       return invoiceEmails
     } catch (error: any) {
-      console.error('❌ Error al buscar emails:', error.message)
+      log.error('Error al buscar emails', error)
       this.disconnect()
       throw error
     }
@@ -187,7 +196,7 @@ export class EmailMonitorService {
       const from = email.from?.value[0]?.address || ''
 
       if (this.config.fromBlacklist?.some((blocked) => from.includes(blocked))) {
-        console.log(`⛔ Email bloqueado (blacklist): ${from}`)
+        log.info(`Email bloqueado (blacklist): ${from}`)
         continue
       }
 
@@ -196,7 +205,7 @@ export class EmailMonitorService {
         this.config.fromWhitelist.length > 0 &&
         !this.config.fromWhitelist.some((allowed) => from.includes(allowed))
       ) {
-        console.log(`⛔ Email no permitido (whitelist): ${from}`)
+        log.info(`Email no permitido (whitelist): ${from}`)
         continue
       }
 
@@ -209,9 +218,7 @@ export class EmailMonitorService {
       // Verificar archivos adjuntos XML o PDF
       const attachments = email.attachments || []
       const hasInvoiceAttachments = attachments.some(
-        (att) =>
-          att.filename?.toLowerCase().endsWith('.xml') ||
-          att.filename?.toLowerCase().endsWith('.pdf')
+        (att) => att.filename?.toLowerCase().endsWith('.xml') || att.filename?.toLowerCase().endsWith('.pdf')
       )
 
       // Debe cumplir al menos una condición
@@ -242,9 +249,9 @@ export class EmailMonitorService {
       const addFlags = promisify(imap.addFlags.bind(imap))
       // IMAP usa UIDs, no messageIds
       await addFlags('1:*', '\\Seen')
-      console.log(`✅ ${emailIds.length} email(s) marcado(s) como leído`)
+      log.info(`${emailIds.length} email(s) marcado(s) como leido`)
     } catch (error) {
-      console.error('⚠️ Error al marcar emails como leídos:', error)
+      log.error('Error al marcar emails como leídos', error)
     }
   }
 
@@ -257,9 +264,9 @@ export class EmailMonitorService {
       await addFlags('1:*', '\\Deleted')
       const expunge = promisify(imap.expunge.bind(imap))
       await expunge()
-      console.log(`🗑️ ${emailIds.length} email(s) eliminado(s)`)
+      log.info(`${emailIds.length} email(s) eliminado(s)`)
     } catch (error) {
-      console.error('⚠️ Error al eliminar emails:', error)
+      log.error('Error al eliminar emails', error)
     }
   }
 

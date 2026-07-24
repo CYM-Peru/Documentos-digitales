@@ -1,7 +1,10 @@
 import './globals.css'
+import 'sileo/styles.css'
 import type { Metadata, Viewport } from 'next'
 import { Poppins } from 'next/font/google'
+import Script from 'next/script'
 import Providers from '@/components/Providers'
+import { SileoToaster } from '@/components/SileoToaster'
 
 const poppins = Poppins({
   weight: ['300', '400', '500', '600', '700'],
@@ -20,23 +23,26 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   title: 'Sistema de Gestión de Documentos',
   description: 'Sistema inteligente de gestión y procesamiento de documentos',
-  manifest: '/manifest.json',
+  manifest: '/gestiondocumentos/manifest.json',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
     title: 'Invoice OCR',
   },
+  other: {
+    'mobile-web-app-capable': 'yes',
+  },
 }
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode
-}) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="es">
       <body className={poppins.className}>
-        <Providers>{children}</Providers>
+        <Providers>
+          {children}
+          <SileoToaster />
+        </Providers>
+        <Script src="/chat/portal-chat.js" strategy="afterInteractive" />
       </body>
     </html>
   )

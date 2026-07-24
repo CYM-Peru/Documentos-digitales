@@ -1,12 +1,12 @@
-# 🗄️ Integración SQL Server - Sistema de Facturas
+# Integración SQL Server - Sistema de Facturas
 
-## ✅ Estado: IMPLEMENTADO
+## Estado: IMPLEMENTADO
 
 La integración con SQL Server ha sido completada exitosamente. Ahora el sistema puede enviar facturas procesadas tanto a **Google Sheets** como a **SQL Server** simultáneamente.
 
 ---
 
-## 📊 Tabla Destino
+## Tabla Destino
 
 ```sql
 [AzaleiaPeru].[dbo].[CntCtaRendicionDocumentosIA]
@@ -39,7 +39,7 @@ La integración con SQL Server ha sido completada exitosamente. Ahora el sistema
 
 ---
 
-## 🚀 Configuración Rápida
+## Configuración Rápida
 
 ### Paso 1: Editar Credenciales
 
@@ -75,17 +75,17 @@ npx tsx scripts/test-sql-server.ts
 
 ---
 
-## 🔧 Archivos Modificados/Creados
+## Archivos Modificados/Creados
 
 ### Nuevos Archivos
-- ✅ `src/services/sqlserver.ts` - Servicio SQL Server
-- ✅ `scripts/test-sql-server.ts` - Script de prueba
-- ✅ `scripts/configure-sql-server.ts` - Script de configuración
+- `src/services/sqlserver.ts` - Servicio SQL Server
+- `scripts/test-sql-server.ts` - Script de prueba
+- `scripts/configure-sql-server.ts` - Script de configuración
 
 ### Archivos Modificados
-- ✅ `prisma/schema.prisma` - Agregados campos SQL Server
-- ✅ `src/app/api/invoices/upload/route.ts` - Integrado envío a SQL Server
-- ✅ `package.json` - Agregada dependencia `mssql`
+- `prisma/schema.prisma` - Agregados campos SQL Server
+- `src/app/api/invoices/upload/route.ts` - Integrado envío a SQL Server
+- `package.json` - Agregada dependencia `mssql`
 
 ### Nuevas Dependencias
 ```json
@@ -101,7 +101,7 @@ npx tsx scripts/test-sql-server.ts
 
 ---
 
-## 📋 Campos de Base de Datos (Prisma)
+## Campos de Base de Datos (Prisma)
 
 ```prisma
 // SQL Server Integration (encrypted)
@@ -117,17 +117,17 @@ sqlServerTrustCert Boolean @default(false)
 
 ---
 
-## 🔐 Seguridad
+## Seguridad
 
-- ✅ Credenciales encriptadas con AES (ENCRYPTION_KEY)
-- ✅ Host encriptado
-- ✅ Usuario encriptado
-- ✅ Password encriptado
-- ✅ Soporte para SSL/TLS (Azure SQL)
+- Credenciales encriptadas con AES (ENCRYPTION_KEY)
+- Host encriptado
+- Usuario encriptado
+- Password encriptado
+- Soporte para SSL/TLS (Azure SQL)
 
 ---
 
-## 🎯 Flujo de Procesamiento
+## Flujo de Procesamiento
 
 ```
 1. Usuario sube factura
@@ -142,32 +142,32 @@ sqlServerTrustCert Boolean @default(false)
    ↓
 6. Envío a Google Sheets (si está configurado)
    ↓
-7. 🆕 Envío a SQL Server (si está configurado)  ← NUEVO
+7. Envío a SQL Server (si está configurado)  ← NUEVO
    ↓
 8. Envío a n8n webhook (si está configurado)
 ```
 
 ---
 
-## ⚙️ Características Implementadas
+## Características Implementadas
 
-### ✅ Conexión Pooling
+### Conexión Pooling
 - Pool de conexiones reutilizable
 - Timeout configurable (30 segundos)
 - Cierre automático de conexiones
 
-### ✅ Manejo de Errores
+### Manejo de Errores
 - No falla el proceso completo si SQL Server falla
 - Logs detallados de errores
 - Reintentos automáticos en pool
 
-### ✅ Mapeo de Estados SUNAT
+### Mapeo de Estados SUNAT
 ```typescript
 sunatVerified: boolean → 'SI' | 'NO' | 'PENDIENTE'
 estadoCp: '0' | '1' | '2' | '3' → 'NO EXISTE' | 'VÁLIDO' | 'ANULADO' | 'RECHAZADO'
 ```
 
-### ✅ Soporte para Items Futuros
+### Soporte para Items Futuros
 El servicio ya está preparado para cuando el OCR extraiga items individuales:
 ```typescript
 items?: Array<{
@@ -182,7 +182,7 @@ items?: Array<{
 
 ---
 
-## 🧪 Testing
+## Testing
 
 ### Prueba de Conexión
 ```bash
@@ -190,12 +190,12 @@ npx tsx scripts/test-sql-server.ts
 ```
 
 **Pruebas incluidas:**
-1. ✅ Crear servicio
-2. ✅ Probar conexión
-3. ✅ Insertar factura
-4. ✅ Verificar existencia
-5. ✅ Actualizar factura
-6. ✅ Obtener estadísticas
+1. Crear servicio
+2. Probar conexión
+3. Insertar factura
+4. Verificar existencia
+5. Actualizar factura
+6. Obtener estadísticas
 
 ### Prueba Real con Factura
 1. Sube una factura desde la UI: http://cockpit.azaleia.com.pe
@@ -205,13 +205,13 @@ npx tsx scripts/test-sql-server.ts
    ```
 3. Busca los logs:
    ```
-   🗄️ Iniciando envío a SQL Server...
-   ✅ SQL Server - 1 fila(s) insertada(s) correctamente
+   Iniciando envío a SQL Server...
+   SQL Server - 1 fila(s) insertada(s) correctamente
    ```
 
 ---
 
-## 📊 Verificación en SQL Server
+## Verificación en SQL Server
 
 ```sql
 -- Ver últimas facturas insertadas
@@ -235,7 +235,7 @@ AND [Estado SUNAT] = 'VÁLIDO'
 
 ---
 
-## 🐛 Troubleshooting
+## Troubleshooting
 
 ### Error: "Login failed for user"
 - Verifica usuario y contraseña en `configure-sql-server.ts`
@@ -264,7 +264,7 @@ sudo journalctl -u invoice-system --since "24 hours ago"
 
 ---
 
-## 📝 Notas Importantes
+## Notas Importantes
 
 ### Items Individuales (Futuro)
 Actualmente el OCR no extrae items individuales de productos. Por ahora:
@@ -290,22 +290,22 @@ Las credenciales se encriptan usando la `ENCRYPTION_KEY` del `.env`:
 ENCRYPTION_KEY=tu_clave_de_32_caracteres_minimo
 ```
 
-⚠️ **IMPORTANTE**: Si cambias la `ENCRYPTION_KEY`, deberás reconfigurar SQL Server.
+**IMPORTANTE**: Si cambias la `ENCRYPTION_KEY`, deberás reconfigurar SQL Server.
 
 ---
 
-## 🎉 ¡Listo!
+## ¡Listo!
 
 El sistema ahora envía automáticamente las facturas a:
-- ✅ Google Sheets (si está configurado)
-- ✅ SQL Server (si está configurado)
-- ✅ n8n Webhook (si está configurado)
+- Google Sheets (si está configurado)
+- SQL Server (si está configurado)
+- n8n Webhook (si está configurado)
 
 Todo funciona en **paralelo** y de forma **no bloqueante**. Si alguna integración falla, las demás continúan normalmente.
 
 ---
 
-## 📞 Soporte
+## Soporte
 
 Para mas informacion:
 - Documentacion API: `/opt/invoice-system/API-DOCS.md`

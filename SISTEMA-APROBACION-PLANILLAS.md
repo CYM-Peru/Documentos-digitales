@@ -37,7 +37,7 @@ Se implementó un sistema completo de aprobación para las planillas de movilida
    ├─> APROBAR
    │   └─> POST /api/planillas-movilidad/[id]/aprobar
    │       └─> Actualiza PostgreSQL: APROBADA
-   │       └─> Envía a SQL Server ✓
+   │       └─> Envía a SQL Server
    │       └─> Retorna success
    │
    └─> RECHAZAR
@@ -385,7 +385,7 @@ const loadPendingPlanillasCount = async () => {
     className="relative p-2 hover:text-blue-600 rounded-lg transition-colors"
     title={`Aprobación de Planillas (${pendingPlanillasCount} pendientes)`}
   >
-    <svg>✓ icon</svg>
+    <svg>icon</svg>
     {pendingPlanillasCount > 0 && (
       <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs font-bold rounded-full min-w-[20px] h-5 px-1 flex items-center justify-center animate-pulse">
         {pendingPlanillasCount}
@@ -454,31 +454,31 @@ const sqlData = {
 
 ### Creados
 
-1. ✅ `/opt/invoice-system/src/app/aprobacion-planillas/page.tsx`
+1. `/opt/invoice-system/src/app/aprobacion-planillas/page.tsx`
    - Página de aprobación para Amanda
 
-2. ✅ `/opt/invoice-system/src/app/api/planillas-movilidad/[id]/aprobar/route.ts`
+2. `/opt/invoice-system/src/app/api/planillas-movilidad/[id]/aprobar/route.ts`
    - API para aprobar/rechazar planillas
 
-3. ✅ `/opt/invoice-system/src/app/api/planillas-movilidad/pendientes/route.ts`
+3. `/opt/invoice-system/src/app/api/planillas-movilidad/pendientes/route.ts`
    - API para obtener planillas pendientes
 
-4. ✅ `/opt/invoice-system/SISTEMA-APROBACION-PLANILLAS.md`
+4. `/opt/invoice-system/SISTEMA-APROBACION-PLANILLAS.md`
    - Esta documentación
 
 ### Modificados
 
-1. ✅ `/opt/invoice-system/prisma/schema.prisma`
+1. `/opt/invoice-system/prisma/schema.prisma`
    - Agregado rol `APROBADOR` a UserRole
    - Creado enum `AprobacionEstado`
    - Creados modelos `MovilidadPlanilla` y `MovilidadGasto`
    - Agregadas relaciones self-referencial en User
 
-2. ✅ `/opt/invoice-system/src/app/api/planillas-movilidad/route.ts`
+2. `/opt/invoice-system/src/app/api/planillas-movilidad/route.ts`
    - GET: Actualizado para leer de PostgreSQL
    - POST: Actualizado para guardar en PostgreSQL con estado PENDIENTE_APROBACION
 
-3. ✅ `/opt/invoice-system/src/app/page.tsx`
+3. `/opt/invoice-system/src/app/page.tsx`
    - Agregado badge de notificación para APROBADOR
    - Agregado auto-refresh de contador pendientes
 
@@ -513,7 +513,7 @@ PENDIENTE_APROBACION (inicial)
     │
     ├─> [Amanda APRUEBA]
     │   └─> APROBADA
-    │       └─> Va a SQL Server ✓
+    │       └─> Va a SQL Server
     │
     └─> [Amanda RECHAZA]
         └─> RECHAZADA
@@ -527,12 +527,12 @@ PENDIENTE_APROBACION (inicial)
 
 | Acción                          | USER | APROBADOR | ORG_ADMIN | SUPER_ADMIN |
 |---------------------------------|------|-----------|-----------|-------------|
-| Crear planilla                  | ✓    | ✓         | ✓         | ✓           |
-| Ver propias planillas           | ✓    | ✓         | ✓         | ✓           |
-| Ver todas planillas org         | ✗    | ✓         | ✓         | ✓           |
-| Aprobar/Rechazar planillas      | ✗    | ✓         | ✗         | ✗           |
-| Ver página /aprobacion-planillas| ✗    | ✓         | ✗         | ✗           |
-| Ver badge de notificaciones     | ✗    | ✓         | ✗         | ✗           |
+| Crear planilla                  |    |         |         |           |
+| Ver propias planillas           |    |         |         |           |
+| Ver todas planillas org         |    |         |         |           |
+| Aprobar/Rechazar planillas      |    |         |         |           |
+| Ver página /aprobacion-planillas|    |         |         |           |
+| Ver badge de notificaciones     |    |         |         |           |
 
 **Nota:** El sistema está diseñado específicamente para que solo el rol `APROBADOR` pueda ver y aprobar planillas. Incluso los administradores no tienen acceso a esta función.
 
@@ -647,15 +647,15 @@ PENDIENTE_APROBACION (inicial)
 
 ## Resumen Final
 
-✅ **Sistema completo de aprobación implementado**
-✅ **Base de datos actualizada y sincronizada**
-✅ **APIs funcionales y probadas**
-✅ **Interfaz de usuario intuitiva**
-✅ **Notificaciones en tiempo real**
-✅ **Build exitoso sin errores**
-✅ **Aplicación reiniciada y online**
+**Sistema completo de aprobación implementado**
+**Base de datos actualizada y sincronizada**
+**APIs funcionales y probadas**
+**Interfaz de usuario intuitiva**
+**Notificaciones en tiempo real**
+**Build exitoso sin errores**
+**Aplicación reiniciada y online**
 
-**Todo listo para producción!** 🚀
+**Todo listo para producción!**
 
 ---
 

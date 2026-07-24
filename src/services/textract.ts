@@ -1,4 +1,7 @@
 import AWS from 'aws-sdk'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('TextractService')
 
 interface TextractCredentials {
   awsAccessKey: string
@@ -20,9 +23,11 @@ export class TextractService {
   private textract: AWS.Textract
 
   constructor(credentials: TextractCredentials) {
-    console.log('TextractService - Initializing with credentials:', {
+    log.info('Initializing with credentials', {
       accessKeyId: credentials.awsAccessKey ? 'PROVIDED (length: ' + credentials.awsAccessKey.length + ')' : 'MISSING',
-      secretAccessKey: credentials.awsSecretKey ? 'PROVIDED (length: ' + credentials.awsSecretKey.length + ')' : 'MISSING',
+      secretAccessKey: credentials.awsSecretKey
+        ? 'PROVIDED (length: ' + credentials.awsSecretKey.length + ')'
+        : 'MISSING',
       region: credentials.awsRegion || 'MISSING',
     })
 
@@ -46,7 +51,7 @@ export class TextractService {
 
       return this.extractInvoiceData(result)
     } catch (error) {
-      console.error('Textract analysis error:', error)
+      log.error('Textract analysis error', error)
       throw new Error('Failed to analyze invoice with AWS Textract')
     }
   }
@@ -63,7 +68,7 @@ export class TextractService {
 
       return this.extractExpenseData(result)
     } catch (error) {
-      console.error('Textract expense analysis error:', error)
+      log.error('Textract expense analysis error', error)
       throw new Error('Failed to analyze expense with AWS Textract')
     }
   }

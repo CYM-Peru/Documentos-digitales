@@ -1,7 +1,7 @@
 'use client'
 
-import { motion, useInView } from 'framer-motion'
-import { useRef, ReactNode } from 'react'
+import gsap from 'gsap'
+import { useRef, useEffect, useState, ReactNode } from 'react'
 
 interface SlideUpProps {
   children: ReactNode
@@ -13,31 +13,41 @@ interface SlideUpProps {
 
 /**
  * Componente que sube desde abajo con fade-in
- * Similar a translate3d() usado en TyT Center
  */
-export function SlideUp({
-  children,
-  delay = 0,
-  duration = 0.8,
-  distance = 80,
-  className = ''
-}: SlideUpProps) {
-  const ref = useRef(null)
-  const isInView = useInView(ref, { once: true, amount: 0.1 })
+export function SlideUp({ children, delay = 0, duration = 0.8, distance = 80, className = '' }: SlideUpProps) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [hasAnimated, setHasAnimated] = useState(false)
+
+  useEffect(() => {
+    const el = ref.current
+    if (!el || hasAnimated) return
+
+    gsap.set(el, { opacity: 0, y: distance })
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          gsap.to(el, {
+            opacity: 1,
+            y: 0,
+            duration,
+            delay,
+            ease: 'power2.inOut',
+          })
+          setHasAnimated(true)
+          observer.disconnect()
+        }
+      },
+      { threshold: 0.1 }
+    )
+
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [delay, duration, distance, hasAnimated])
 
   return (
-    <motion.div
-      ref={ref}
-      initial={{ opacity: 0, y: distance }}
-      animate={isInView ? { opacity: 1, y: 0 } : { opacity: 0, y: distance }}
-      transition={{
-        duration,
-        delay,
-        ease: [0.25, 0.1, 0.25, 1] // Easing suave
-      }}
-      className={className}
-    >
+    <div ref={ref} className={className}>
       {children}
-    </motion.div>
+    </div>
   )
 }

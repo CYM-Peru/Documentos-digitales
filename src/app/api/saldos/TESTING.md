@@ -312,13 +312,13 @@ GET /api/saldos/SALDO_ID/movimientos?tipo=DESCUENTO_PLANILLA
 - Desactivar saldos → 403
 
 # STAFF puede:
-- Ver todos los saldos ✓
-- Crear saldos ✓
-- Modificar saldos ✓
+- Ver todos los saldos
+- Crear saldos
+- Modificar saldos
 - NO puede desactivar → 403
 
 # Solo SUPER_ADMIN puede:
-- Desactivar saldos ✓
+- Desactivar saldos
 ```
 
 ### 2. Validación de Datos

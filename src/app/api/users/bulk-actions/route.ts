@@ -3,6 +3,11 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { UserRole } from '@prisma/client'
+import { validateBody, userBulkActionSchema } from '@/lib/schemas'
+import { createLogger } from '@/lib/logger'
+import { ApiError } from '@/lib/api-error'
+
+const log = createLogger('api/users/bulk-actions')
 
 type BulkAction = 'CHANGE_ROLE' | 'CHANGE_SEDE' | 'DELETE'
 
@@ -22,28 +27,17 @@ export async function POST(request: NextRequest) {
     }
 
     const body: BulkActionRequest = await request.json()
-    const { userIds, action, role, sedeId } = body
 
-    if (!userIds || !Array.isArray(userIds) || userIds.length === 0) {
-      return NextResponse.json(
-        { error: 'Se requiere al menos un usuario' },
-        { status: 400 }
-      )
+    const validation = validateBody(userBulkActionSchema, body)
+    if (!validation.success) {
+      return NextResponse.json({ error: validation.error }, { status: 400 })
     }
 
-    if (!action) {
-      return NextResponse.json(
-        { error: 'Se requiere una acción' },
-        { status: 400 }
-      )
-    }
+    const { userIds, action, role, sedeId } = validation.data
 
     // No permitir acciones sobre uno mismo
     if (userIds.includes(session.user.id)) {
-      return NextResponse.json(
-        { error: 'No puedes realizar acciones sobre tu propia cuenta' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: 'No puedes realizar acciones sobre tu propia cuenta' }, { status: 400 })
     }
 
     // Verificar que todos los usuarios pertenecen a la misma organización
@@ -64,12 +58,9 @@ export async function POST(request: NextRequest) {
 
     // Solo SUPER_ADMIN puede modificar otros SUPER_ADMIN
     if (session.user.role !== 'SUPER_ADMIN') {
-      const hasSuperAdmin = users.some(u => u.role === 'SUPER_ADMIN')
+      const hasSuperAdmin = users.some((u) => u.role === 'SUPER_ADMIN')
       if (hasSuperAdmin) {
-        return NextResponse.json(
-          { error: 'No tienes permisos para modificar usuarios SUPER_ADMIN' },
-          { status: 403 }
-        )
+        return NextResponse.json({ error: 'No tienes permisos para modificar usuarios SUPER_ADMIN' }, { status: 403 })
       }
     }
 
@@ -78,26 +69,27 @@ export async function POST(request: NextRequest) {
     switch (action) {
       case 'CHANGE_ROLE':
         if (!role) {
-          return NextResponse.json(
-            { error: 'Se requiere especificar el rol' },
-            { status: 400 }
-          )
+          return NextResponse.json({ error: 'Se requiere especificar el rol' }, { status: 400 })
         }
 
-        const validRoles = ['USER_L1', 'USER_L1_TIENDAS', 'USER_L2', 'USER_L3', 'VERIFICADOR', 'APROBADOR', 'STAFF', 'ORG_ADMIN']
+        const validRoles = [
+          'USER_L1',
+          'USER_L1_TIENDAS',
+          'USER_L2',
+          'USER_L3',
+          'VERIFICADOR',
+          'APROBADOR',
+          'SUPERVISOR_TIENDAS',
+          'STAFF',
+          'ORG_ADMIN',
+        ]
         if (!validRoles.includes(role)) {
-          return NextResponse.json(
-            { error: 'Rol inválido' },
-            { status: 400 }
-          )
+          return NextResponse.json({ error: 'Rol inválido' }, { status: 400 })
         }
 
         // Solo SUPER_ADMIN puede asignar rol SUPER_ADMIN
         if (role === 'SUPER_ADMIN' && session.user.role !== 'SUPER_ADMIN') {
-          return NextResponse.json(
-            { error: 'Solo SUPER_ADMIN puede asignar ese rol' },
-            { status: 403 }
-          )
+          return NextResponse.json({ error: 'Solo SUPER_ADMIN puede asignar ese rol' }, { status: 403 })
         }
 
         // Determinar módulos según rol
@@ -108,7 +100,7 @@ export async function POST(request: NextRequest) {
         let modulosPermitidos: string[]
         if (role === 'USER_L1' || role === 'USER_L3') {
           modulosPermitidos = ['PLANILLAS']
-        } else if (role === 'USER_L1_TIENDAS') {
+        } else if (role === 'USER_L1_TIENDAS' || role === 'SUPERVISOR_TIENDAS') {
           modulosPermitidos = ['PLANILLAS', 'CAJAS_CHICAS', 'GASTOS_REPARABLES']
         } else if (role === 'USER_L2') {
           modulosPermitidos = ['PLANILLAS', 'RENDICIONES', 'CAJAS_CHICAS']
@@ -151,21 +143,15 @@ export async function POST(request: NextRequest) {
         break
 
       default:
-        return NextResponse.json(
-          { error: 'Acción no reconocida' },
-          { status: 400 }
-        )
+        return NextResponse.json({ error: 'Acción no reconocida' }, { status: 400 })
     }
 
     return NextResponse.json({
       success: true,
       ...result,
     })
-  } catch (error: any) {
-    console.error('Bulk action error:', error)
-    return NextResponse.json(
-      { error: error.message || 'Error al realizar la acción' },
-      { status: 500 }
-    )
+  } catch (error) {
+    log.error('Bulk action error', error)
+    return NextResponse.json({ error: 'Error al realizar la acción' }, { status: 500 })
   }
 }

@@ -1,8 +1,8 @@
-# 📖 Documentación API REST - Sistema de Facturas Azaleia
+# Documentación API REST - Sistema de Facturas Azaleia
 
 API REST para integrar sistemas externos con el sistema de procesamiento de facturas con IA.
 
-## 🔐 Autenticación
+## Autenticación
 
 Todas las peticiones requieren una **API Key** en el header:
 
@@ -20,7 +20,7 @@ Esto te dará una API Key que expira en 1 año.
 
 ---
 
-## 📡 Endpoints Disponibles
+## Endpoints Disponibles
 
 ### 1. **Listar Facturas**
 
@@ -189,7 +189,7 @@ curl -H "X-API-Key: az_1234567890abcdef..." \
 
 ---
 
-## ❌ Códigos de Error
+## Códigos de Error
 
 | Código | Significado |
 |--------|-------------|
@@ -206,7 +206,7 @@ curl -H "X-API-Key: az_1234567890abcdef..." \
 
 ---
 
-## 📊 Estados de Facturas
+## Estados de Facturas
 
 | Estado | Descripción |
 |--------|-------------|
@@ -217,29 +217,29 @@ curl -H "X-API-Key: az_1234567890abcdef..." \
 
 ---
 
-## 🔐 Códigos de Verificación SUNAT
+## Códigos de Verificación SUNAT
 
 ### Estado del Comprobante (`sunatEstadoCp`)
 
 | Código | Significado |
 |--------|-------------|
-| `1` | ✅ Válido y activo en SUNAT |
-| `0` | ❌ No existe en SUNAT |
-| `2` | ⚠️ Anulado por el emisor |
-| `3` | 🚫 Rechazado por SUNAT |
+| `1` | Válido y activo en SUNAT |
+| `0` | No existe en SUNAT |
+| `2` | Anulado por el emisor |
+| `3` | Rechazado por SUNAT |
 
 ### Estado del RUC (`sunatEstadoRuc`)
 
 | Código | Significado |
 |--------|-------------|
-| `00` | ✅ Activo |
-| `01` | ⚠️ Baja provisional |
-| `02` | ❌ Baja definitiva |
-| `03` | ❌ Baja de oficio |
+| `00` | Activo |
+| `01` | Baja provisional |
+| `02` | Baja definitiva |
+| `03` | Baja de oficio |
 
 ---
 
-## 💡 Casos de Uso
+## Casos de Uso
 
 ### 1. **Sincronizar facturas cada hora**
 ```javascript
@@ -303,17 +303,17 @@ for factura in facturas:
 
 ---
 
-## 🔒 Seguridad
+## Seguridad
 
-- ✅ API Keys encriptadas en base de datos
-- ✅ Validación de expiración automática
-- ✅ Rate limiting (máximo 100 resultados por petición)
-- ✅ Solo acceso a datos de tu organización
-- ✅ HTTPS obligatorio en producción
+- API Keys encriptadas en base de datos
+- Validación de expiración automática
+- Rate limiting (máximo 100 resultados por petición)
+- Solo acceso a datos de tu organización
+- HTTPS obligatorio en producción
 
 ---
 
-## 📞 Soporte
+## Soporte
 
 ¿Necesitas ayuda con la integración?
 - Email: soporte@azaleia.com.pe

@@ -2,6 +2,9 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('api/users/me')
 
 /**
  * GET /api/users/me
@@ -51,12 +54,9 @@ export async function GET() {
       success: true,
       user,
     })
-  } catch (error: any) {
-    console.error('Error getting user:', error)
-    return NextResponse.json(
-      { error: error.message || 'Failed to get user' },
-      { status: 500 }
-    )
+  } catch (error) {
+    log.error('Error getting user', error)
+    return NextResponse.json({ error: 'Error al obtener usuario' }, { status: 500 })
   }
 }
 
@@ -92,11 +92,8 @@ export async function PATCH(request: Request) {
       success: true,
       user: updatedUser,
     })
-  } catch (error: any) {
-    console.error('Error updating user:', error)
-    return NextResponse.json(
-      { error: error.message || 'Failed to update user' },
-      { status: 500 }
-    )
+  } catch (error) {
+    log.error('Error updating user', error)
+    return NextResponse.json({ error: 'Error al actualizar usuario' }, { status: 500 })
   }
 }

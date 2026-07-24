@@ -17,7 +17,7 @@ export default function SunsetBackground() {
     }
 
     generateBirds()
-    const interval = setInterval(generateBirds, 28000)
+    const interval = setInterval(generateBirds, 60000) // Reduced frequency: 60s
 
     return () => clearInterval(interval)
   }, [])
@@ -96,12 +96,7 @@ export default function SunsetBackground() {
             animationDelay: `${bird.delay}s`,
           }}
         >
-          <svg
-            width="32"
-            height="22"
-            viewBox="0 0 32 22"
-            className="text-black/80"
-          >
+          <svg width="32" height="22" viewBox="0 0 32 22" className="text-black/80">
             {/* Silueta de pájaro en el atardecer */}
             <g style={{ animation: 'tiredFlap 0.7s ease-in-out infinite' }}>
               <path
@@ -178,7 +173,8 @@ export default function SunsetBackground() {
         }
 
         @keyframes slowWing {
-          0%, 100% {
+          0%,
+          100% {
             transform: scaleY(1) rotateX(0deg);
           }
           50% {
@@ -187,7 +183,8 @@ export default function SunsetBackground() {
         }
 
         @keyframes tiredFlap {
-          0%, 100% {
+          0%,
+          100% {
             transform: translateY(0);
           }
           50% {
@@ -196,7 +193,8 @@ export default function SunsetBackground() {
         }
 
         @keyframes sunsetRays {
-          0%, 100% {
+          0%,
+          100% {
             opacity: 0.2;
             transform: rotate(var(--rotation)) translateX(-50%) scaleY(1);
           }
@@ -207,7 +205,8 @@ export default function SunsetBackground() {
         }
 
         @keyframes goldenFloat {
-          0%, 100% {
+          0%,
+          100% {
             opacity: 0;
             transform: translateY(0) scale(0.8);
           }

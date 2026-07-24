@@ -1,4 +1,7 @@
 import { SunatService } from './sunat'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('SunatAutoCheck')
 
 /**
  * Configuración para consulta automática SUNAT
@@ -64,9 +67,10 @@ export class SunatAutoCheckService {
    * Por ahora retorna un array vacío y registra que la funcionalidad está pendiente.
    */
   async checkReceivedInvoices(): Promise<MissingInvoice[]> {
-    console.log('📋 SUNAT Auto-Check - Iniciando consulta de comprobantes recibidos')
-    console.log(`   RUC Empresa: ${this.config.rucEmpresa}`)
-    console.log(`   Días hacia atrás: ${this.config.daysBack}`)
+    log.info('Iniciando consulta de comprobantes recibidos', {
+      rucEmpresa: this.config.rucEmpresa,
+      daysBack: this.config.daysBack,
+    })
 
     try {
       // ═══════════════════════════════════════════════════════════════════
@@ -86,9 +90,9 @@ export class SunatAutoCheckService {
       //
       // ═══════════════════════════════════════════════════════════════════
 
-      console.log('⚠️ SUNAT - API de consulta de comprobantes recibidos no disponible')
-      console.log('💡 Sugerencia: Usar Monitor de Email para detección automática')
-      console.log('💡 O integrar con portal del Registro de Compras Electrónico')
+      log.warn(
+        'SUNAT - API de consulta de comprobantes recibidos no disponible. Sugerencia: Usar Monitor de Email para detección automática o integrar con portal del Registro de Compras Electrónico'
+      )
 
       // Por ahora retornar array vacío
       return []
@@ -109,9 +113,8 @@ export class SunatAutoCheckService {
       // y lo compare con las facturas registradas
       //
       // ═══════════════════════════════════════════════════════════════════
-
     } catch (error: any) {
-      console.error('❌ Error en SUNAT Auto-Check:', error.message)
+      log.error('Error en SUNAT Auto-Check', error)
       return []
     }
   }

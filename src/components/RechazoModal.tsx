@@ -1,6 +1,8 @@
 'use client'
 
 import { useState } from 'react'
+import { toast } from '@/lib/toast'
+import { FileText, User, Car, Wallet, PenLine } from '@/lib/icons'
 
 interface MovilidadGasto {
   id: string | number
@@ -44,7 +46,7 @@ export default function RechazoModal({ planilla, onClose, onConfirm, processing 
 
   const toggleCampo = (campo: string) => {
     if (camposSeleccionados.includes(campo)) {
-      setCamposSeleccionados(camposSeleccionados.filter(c => c !== campo))
+      setCamposSeleccionados(camposSeleccionados.filter((c) => c !== campo))
     } else {
       setCamposSeleccionados([...camposSeleccionados, campo])
     }
@@ -52,18 +54,18 @@ export default function RechazoModal({ planilla, onClose, onConfirm, processing 
 
   const handleSubmit = () => {
     if (!comentarios.trim()) {
-      alert('Por favor ingrese un comentario explicando el motivo del rechazo')
+      toast.warning('Por favor ingrese un comentario explicando el motivo del rechazo')
       return
     }
     onConfirm(comentarios, camposSeleccionados)
   }
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end sm:items-center justify-center z-50 sm:p-4">
+      <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl max-w-3xl w-full max-h-[95vh] sm:max-h-[90vh] overflow-y-auto">
         {/* Header */}
-        <div className="sticky top-0 bg-gradient-to-r from-red-600 to-red-700 text-white p-6 rounded-t-2xl">
-          <h2 className="text-2xl font-bold">Rechazar Planilla</h2>
+        <div className="sticky top-0 bg-gradient-to-r from-red-600 to-red-700 text-white p-4 sm:p-6 rounded-t-2xl">
+          <h2 className="text-xl sm:text-2xl font-bold">Rechazar Planilla</h2>
           <p className="text-red-100 mt-1">{planilla.nombresApellidos}</p>
         </div>
 
@@ -79,7 +81,7 @@ export default function RechazoModal({ planilla, onClose, onConfirm, processing 
           {/* Datos de la Planilla */}
           <div>
             <h3 className="font-bold text-gray-900 mb-3 flex items-center gap-2">
-              <span className="text-lg">📄</span> DATOS DE LA PLANILLA
+              <FileText className="w-5 h-5" /> DATOS DE LA PLANILLA
             </h3>
             <div className="space-y-2 ml-6">
               <label className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 p-2 rounded">
@@ -89,7 +91,9 @@ export default function RechazoModal({ planilla, onClose, onConfirm, processing 
                   onChange={() => toggleCampo('razonSocial')}
                   className="w-4 h-4 text-red-600"
                 />
-                <span className="text-sm text-gray-900">Razón Social: <span className="font-medium">{planilla.razonSocial || 'N/A'}</span></span>
+                <span className="text-sm text-gray-900">
+                  Razón Social: <span className="font-medium">{planilla.razonSocial || 'N/A'}</span>
+                </span>
               </label>
               <label className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 p-2 rounded">
                 <input
@@ -98,7 +102,9 @@ export default function RechazoModal({ planilla, onClose, onConfirm, processing 
                   onChange={() => toggleCampo('ruc')}
                   className="w-4 h-4 text-red-600"
                 />
-                <span className="text-sm text-gray-900">RUC: <span className="font-medium">{planilla.ruc || 'N/A'}</span></span>
+                <span className="text-sm text-gray-900">
+                  RUC: <span className="font-medium">{planilla.ruc || 'N/A'}</span>
+                </span>
               </label>
               <label className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 p-2 rounded">
                 <input
@@ -107,7 +113,9 @@ export default function RechazoModal({ planilla, onClose, onConfirm, processing 
                   onChange={() => toggleCampo('periodo')}
                   className="w-4 h-4 text-red-600"
                 />
-                <span className="text-sm text-gray-900">Periodo: <span className="font-medium">{planilla.periodo || 'N/A'}</span></span>
+                <span className="text-sm text-gray-900">
+                  Periodo: <span className="font-medium">{planilla.periodo || 'N/A'}</span>
+                </span>
               </label>
               <label className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 p-2 rounded">
                 <input
@@ -116,9 +124,12 @@ export default function RechazoModal({ planilla, onClose, onConfirm, processing 
                   onChange={() => toggleCampo('fechaEmision')}
                   className="w-4 h-4 text-red-600"
                 />
-                <span className="text-sm text-gray-900">Fecha Emisión: <span className="font-medium">
-                  {planilla.fechaEmision ? new Date(planilla.fechaEmision).toLocaleDateString('es-PE') : 'N/A'}
-                </span></span>
+                <span className="text-sm text-gray-900">
+                  Fecha Emisión:{' '}
+                  <span className="font-medium">
+                    {planilla.fechaEmision ? new Date(planilla.fechaEmision).toLocaleDateString('es-PE') : 'N/A'}
+                  </span>
+                </span>
               </label>
             </div>
           </div>
@@ -126,7 +137,7 @@ export default function RechazoModal({ planilla, onClose, onConfirm, processing 
           {/* Datos del Trabajador */}
           <div>
             <h3 className="font-bold text-gray-900 mb-3 flex items-center gap-2">
-              <span className="text-lg">👤</span> DATOS DEL TRABAJADOR
+              <User className="w-5 h-5" /> DATOS DEL TRABAJADOR
             </h3>
             <div className="space-y-2 ml-6">
               <label className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 p-2 rounded">
@@ -136,7 +147,9 @@ export default function RechazoModal({ planilla, onClose, onConfirm, processing 
                   onChange={() => toggleCampo('nombresApellidos')}
                   className="w-4 h-4 text-red-600"
                 />
-                <span className="text-sm text-gray-900">Nombres y Apellidos: <span className="font-medium">{planilla.nombresApellidos}</span></span>
+                <span className="text-sm text-gray-900">
+                  Nombres y Apellidos: <span className="font-medium">{planilla.nombresApellidos}</span>
+                </span>
               </label>
               <label className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 p-2 rounded">
                 <input
@@ -145,7 +158,9 @@ export default function RechazoModal({ planilla, onClose, onConfirm, processing 
                   onChange={() => toggleCampo('cargo')}
                   className="w-4 h-4 text-red-600"
                 />
-                <span className="text-sm text-gray-900">Cargo: <span className="font-medium">{planilla.cargo}</span></span>
+                <span className="text-sm text-gray-900">
+                  Cargo: <span className="font-medium">{planilla.cargo}</span>
+                </span>
               </label>
               <label className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 p-2 rounded">
                 <input
@@ -154,7 +169,9 @@ export default function RechazoModal({ planilla, onClose, onConfirm, processing 
                   onChange={() => toggleCampo('dni')}
                   className="w-4 h-4 text-red-600"
                 />
-                <span className="text-sm text-gray-900">DNI: <span className="font-medium">{planilla.dni}</span></span>
+                <span className="text-sm text-gray-900">
+                  DNI: <span className="font-medium">{planilla.dni}</span>
+                </span>
               </label>
               <label className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 p-2 rounded">
                 <input
@@ -163,7 +180,9 @@ export default function RechazoModal({ planilla, onClose, onConfirm, processing 
                   onChange={() => toggleCampo('centroCosto')}
                   className="w-4 h-4 text-red-600"
                 />
-                <span className="text-sm text-gray-900">Centro Costo: <span className="font-medium">{planilla.centroCosto || 'N/A'}</span></span>
+                <span className="text-sm text-gray-900">
+                  Centro Costo: <span className="font-medium">{planilla.centroCosto || 'N/A'}</span>
+                </span>
               </label>
             </div>
           </div>
@@ -172,7 +191,7 @@ export default function RechazoModal({ planilla, onClose, onConfirm, processing 
           {planilla.gastos && planilla.gastos.length > 0 && (
             <div>
               <h3 className="font-bold text-gray-900 mb-3 flex items-center gap-2">
-                <span className="text-lg">🚗</span> GASTOS
+                <Car className="w-5 h-5" /> GASTOS
               </h3>
               <div className="space-y-2 ml-6">
                 {planilla.gastos.map((gasto, index) => (
@@ -184,7 +203,12 @@ export default function RechazoModal({ planilla, onClose, onConfirm, processing 
                       className="w-4 h-4 text-red-600 mt-0.5"
                     />
                     <span className="text-sm text-gray-900">
-                      <span className="font-medium">Gasto {index + 1}:</span> {(gasto.fecha || gasto.fechaGasto) ? new Date(gasto.fecha || gasto.fechaGasto!).toLocaleDateString('es-PE') : 'N/A'} - {gasto.horaSalida || 'N/A'} a {gasto.horaLlegada || 'N/A'} - {gasto.destino || 'N/A'} - S/ {gasto.montoViaje.toFixed(2)}
+                      <span className="font-medium">Gasto {index + 1}:</span>{' '}
+                      {gasto.fecha || gasto.fechaGasto
+                        ? new Date(gasto.fecha || gasto.fechaGasto!).toLocaleDateString('es-PE')
+                        : 'N/A'}{' '}
+                      - {gasto.horaSalida || 'N/A'} a {gasto.horaLlegada || 'N/A'} - {gasto.destino || 'N/A'} - S/{' '}
+                      {Number(gasto.montoViaje || 0).toFixed(2)}
                     </span>
                   </label>
                 ))}
@@ -195,7 +219,7 @@ export default function RechazoModal({ planilla, onClose, onConfirm, processing 
           {/* Totales */}
           <div>
             <h3 className="font-bold text-gray-900 mb-3 flex items-center gap-2">
-              <span className="text-lg">💰</span> TOTALES
+              <Wallet className="w-5 h-5" /> TOTALES
             </h3>
             <div className="space-y-2 ml-6">
               <label className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 p-2 rounded">
@@ -205,7 +229,9 @@ export default function RechazoModal({ planilla, onClose, onConfirm, processing 
                   onChange={() => toggleCampo('totalViaje')}
                   className="w-4 h-4 text-red-600"
                 />
-                <span className="text-sm text-gray-900">Total Viaje: <span className="font-medium">S/ {planilla.totalViaje.toFixed(2)}</span></span>
+                <span className="text-sm text-gray-900">
+                  Total Viaje: <span className="font-medium">S/ {planilla.totalViaje.toFixed(2)}</span>
+                </span>
               </label>
               <label className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 p-2 rounded">
                 <input
@@ -214,7 +240,9 @@ export default function RechazoModal({ planilla, onClose, onConfirm, processing 
                   onChange={() => toggleCampo('totalDia')}
                   className="w-4 h-4 text-red-600"
                 />
-                <span className="text-sm text-gray-900">Total Día: <span className="font-medium">S/ {planilla.totalDia.toFixed(2)}</span></span>
+                <span className="text-sm text-gray-900">
+                  Total Día: <span className="font-medium">S/ {planilla.totalDia.toFixed(2)}</span>
+                </span>
               </label>
               <label className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 p-2 rounded">
                 <input
@@ -223,15 +251,17 @@ export default function RechazoModal({ planilla, onClose, onConfirm, processing 
                   onChange={() => toggleCampo('totalGeneral')}
                   className="w-4 h-4 text-red-600"
                 />
-                <span className="text-sm text-gray-900">Total General: <span className="font-medium">S/ {planilla.totalGeneral.toFixed(2)}</span></span>
+                <span className="text-sm text-gray-900">
+                  Total General: <span className="font-medium">S/ {planilla.totalGeneral.toFixed(2)}</span>
+                </span>
               </label>
             </div>
           </div>
 
           {/* Comentarios */}
           <div>
-            <label className="block font-bold text-gray-900 mb-2">
-              📝 Comentario (requerido):
+            <label className="block font-bold text-gray-900 mb-2 flex items-center gap-2">
+              <PenLine className="w-4 h-4" /> Comentario (requerido):
             </label>
             <textarea
               value={comentarios}
@@ -245,7 +275,9 @@ export default function RechazoModal({ planilla, onClose, onConfirm, processing 
           {/* Resumen */}
           {camposSeleccionados.length > 0 && (
             <div className="bg-red-50 border border-red-200 rounded-xl p-4">
-              <p className="font-semibold text-red-900 mb-2">Campos marcados con error ({camposSeleccionados.length}):</p>
+              <p className="font-semibold text-red-900 mb-2">
+                Campos marcados con error ({camposSeleccionados.length}):
+              </p>
               <div className="flex flex-wrap gap-2">
                 {camposSeleccionados.map((campo) => (
                   <span key={campo} className="bg-red-200 text-red-900 px-3 py-1 rounded-full text-xs font-medium">

@@ -1,9 +1,80 @@
 import { google } from 'googleapis'
+import { createLogger } from '@/lib/logger'
+import { formatSunatData } from '@/lib/sunat-format'
+import { toPeruTime } from '@/lib/dates'
 import crypto from 'crypto'
 
-// 🔧 Cache de autenticación para evitar crear múltiples instancias
+const log = createLogger('GoogleSheetsService')
+
+// Cache de autenticación para evitar crear múltiples instancias
 // Esto previene memory leaks y mejora performance
 const authCache = new Map<string, any>()
+
+// ═══ CONSTANTS FOR SHEET STRUCTURE ═══
+
+const SHEET_HEADERS = [
+  // ═══ IDENTIFICACIÓN ═══
+  'ID',
+  'Fecha Registro',
+  'Estado Procesamiento',
+
+  // ═══ VERIFICACIÓN SUNAT ═══
+  '✅ Estado SUNAT',
+  '📋 Código Estado CP',
+  '🏢 Estado RUC',
+  '⚠️ Observaciones SUNAT',
+  '📅 Fecha Verificación SUNAT',
+
+  // ═══ COMPROBANTE ═══
+  '📄 Tipo Documento',
+  '🔢 Código SUNAT',
+  '📌 Serie-Número',
+  '📆 Fecha Emisión',
+
+  // ═══ EMISOR ═══
+  '🏭 RUC Emisor',
+  '🏢 Razón Social Emisor',
+  '📍 Domicilio Fiscal Emisor',
+
+  // ═══ RECEPTOR ═══
+  '🏢 RUC Receptor',
+  '🆔 DNI Receptor',
+  '👤 Razón Social Receptor',
+
+  // ═══ MONTOS ═══
+  '💵 OP Gravada',
+  '📊 IGV Tasa %',
+  '💰 IGV Monto',
+  '💸 Total a Pagar',
+  '💱 Moneda',
+
+  // ═══ METADATA ═══
+  '👤 Usuario',
+  '🖼️ Imagen URL',
+]
+
+const HEADER_FORMAT = {
+  backgroundColor: { red: 0.2, green: 0.4, blue: 0.8 },
+  textFormat: {
+    foregroundColor: { red: 1.0, green: 1.0, blue: 1.0 },
+    fontSize: 10,
+    bold: true,
+  },
+  padding: { top: 4, bottom: 4, left: 4, right: 4 },
+  horizontalAlignment: 'CENTER',
+  verticalAlignment: 'MIDDLE',
+}
+
+const DATA_ROW_FORMAT = {
+  backgroundColor: { red: 1.0, green: 1.0, blue: 1.0 },
+  textFormat: {
+    foregroundColor: { red: 0.0, green: 0.0, blue: 0.0 },
+    fontSize: 10,
+    bold: false,
+  },
+  padding: { top: 0, bottom: 0, left: 2, right: 2 },
+  verticalAlignment: 'MIDDLE',
+}
 
 interface GoogleCredentials {
   serviceAccount: any // JSON object
@@ -62,22 +133,19 @@ export class GoogleSheetsService {
   private invoicesSheetId: number | null = null
 
   constructor(credentials: GoogleCredentials) {
-    // 🔧 Reusar auth existente o crear uno nuevo (Singleton por service account)
+    // Reusar auth existente o crear uno nuevo (Singleton por service account)
     const cacheKey = getAuthCacheKey(credentials.serviceAccount)
     let auth = authCache.get(cacheKey)
 
     if (!auth) {
       auth = new google.auth.GoogleAuth({
         credentials: credentials.serviceAccount,
-        scopes: [
-          'https://www.googleapis.com/auth/spreadsheets',
-          'https://www.googleapis.com/auth/drive.file',
-        ],
+        scopes: ['https://www.googleapis.com/auth/spreadsheets', 'https://www.googleapis.com/auth/drive.file'],
       })
       authCache.set(cacheKey, auth)
-      console.log('🔐 Google Auth: Nueva instancia creada y cacheada')
+      log.info('🔐 Google Auth: Nueva instancia creada y cacheada')
     } else {
-      console.log('🔐 Google Auth: Reusando instancia existente')
+      log.info('🔐 Google Auth: Reusando instancia existente')
     }
 
     this.sheets = google.sheets({ version: 'v4', auth })
@@ -95,9 +163,7 @@ export class GoogleSheetsService {
       spreadsheetId: this.sheetsId,
     })
 
-    const invoicesSheet = spreadsheet.data.sheets?.find(
-      (sheet: any) => sheet.properties?.title === 'Invoices'
-    )
+    const invoicesSheet = spreadsheet.data.sheets?.find((sheet: any) => sheet.properties?.title === 'Invoices')
 
     if (!invoicesSheet || typeof invoicesSheet.properties?.sheetId !== 'number') {
       throw new Error('Invoices sheet not found or invalid sheetId')
@@ -108,126 +174,184 @@ export class GoogleSheetsService {
     return sheetId
   }
 
-  async appendInvoiceToUserSheet(invoice: InvoiceData, sheetName: string): Promise<number> {
-    console.log(`📊 GoogleSheetsService.appendInvoiceToUserSheet - Iniciando en pestaña "${sheetName}"...`)
-    try {
-      console.log(`📊 GoogleSheetsService.appendInvoiceToUserSheet - Preparando datos para ${sheetName}...`)
+  /**
+   * Construye una fila con los datos de una factura para Google Sheets
+   * Esta fila se usa tanto en appendInvoice, appendInvoiceToUserSheet y updateInvoice
+   */
+  private buildInvoiceRow(invoice: InvoiceData): any[] {
+    // Formatear datos SUNAT usando utilidad centralizada
+    const sunatData = formatSunatData(invoice, toPeruTime)
 
-      // 🔐 INTERPRETAR ESTADO SUNAT
-      let estadoSunat = '⏳ PENDIENTE'
-      let estadoCpDescripcion = ''
-      let estadoRucDescripcion = ''
+    // Formatear usuario
+    const usuario = invoice.userName || invoice.userEmail || ''
 
-      if (invoice.sunatVerified === true) {
-        estadoSunat = '✅ VÁLIDO'
-      } else if (invoice.sunatVerified === false) {
-        estadoSunat = '❌ NO VÁLIDO'
-      }
+    return [
+      // ═══ IDENTIFICACIÓN ═══
+      invoice.id,
+      toPeruTime(invoice.createdAt),
+      invoice.status || 'COMPLETED',
 
-      // Decodificar código Estado CP según SUNAT
-      switch (invoice.sunatEstadoCp) {
-        case '1':
-          estadoCpDescripcion = '1 - VÁLIDO'
-          break
-        case '0':
-          estadoCpDescripcion = '0 - NO EXISTE'
-          break
-        case '2':
-          estadoCpDescripcion = '2 - ANULADO'
-          break
-        case '3':
-          estadoCpDescripcion = '3 - RECHAZADO'
-          break
-        default:
-          estadoCpDescripcion = invoice.sunatEstadoCp || ''
-      }
+      // ═══ VERIFICACIÓN SUNAT ═══
+      sunatData.estadoSunat,
+      sunatData.estadoCpDescripcion,
+      sunatData.estadoRucDescripcion,
+      sunatData.observaciones,
+      sunatData.fechaVerificacion,
 
-      // Decodificar Estado RUC según SUNAT
-      switch (invoice.sunatEstadoRuc) {
-        case '00':
-          estadoRucDescripcion = '00 - ACTIVO'
-          break
-        case '01':
-          estadoRucDescripcion = '01 - BAJA PROVISIONAL'
-          break
-        case '02':
-          estadoRucDescripcion = '02 - BAJA DEFINITIVA'
-          break
-        case '03':
-          estadoRucDescripcion = '03 - BAJA DE OFICIO'
-          break
-        default:
-          estadoRucDescripcion = invoice.sunatEstadoRuc || ''
-      }
+      // ═══ COMPROBANTE ═══
+      invoice.documentType || '',
+      invoice.documentTypeCode || '',
+      invoice.serieNumero || invoice.invoiceNumber || '',
+      invoice.invoiceDate ? toPeruTime(invoice.invoiceDate).split(' ')[0] : '',
 
-      // Formatear observaciones SUNAT
-      let observaciones = ''
-      if (invoice.sunatObservaciones && Array.isArray(invoice.sunatObservaciones)) {
-        observaciones = invoice.sunatObservaciones.join('; ')
-      }
+      // ═══ EMISOR ═══
+      invoice.rucEmisor || '',
+      invoice.razonSocialEmisor || invoice.vendorName || '',
+      invoice.domicilioFiscalEmisor || '',
 
-      // Función helper para convertir fecha a hora de Perú (UTC-5)
-      const toPeruTime = (date: Date): string => {
-        const peruDate = new Date(date.getTime() - (5 * 60 * 60 * 1000)) // UTC-5
-        return peruDate.toISOString().replace('T', ' ').substring(0, 19)
-      }
+      // ═══ RECEPTOR ═══
+      invoice.rucReceptor || '',
+      invoice.dniReceptor || '',
+      invoice.razonSocialReceptor || '',
 
-      // Formatear fecha de verificación SUNAT
-      const fechaVerificacion = invoice.sunatVerifiedAt
-        ? toPeruTime(invoice.sunatVerifiedAt)
-        : ''
+      // ═══ MONTOS ═══
+      invoice.subtotal != null ? Number(invoice.subtotal).toFixed(2) : '',
+      invoice.igvTasa ?? '',
+      (invoice.igvMonto ?? invoice.taxAmount) != null ? Number(invoice.igvMonto ?? invoice.taxAmount).toFixed(2) : '',
+      invoice.totalAmount != null ? Number(invoice.totalAmount).toFixed(2) : '',
+      invoice.currency || 'PEN',
 
-      // Formatear usuario
-      const usuario = invoice.userName || invoice.userEmail || ''
+      // ═══ METADATA ═══
+      usuario,
+      invoice.imageUrl,
+    ]
+  }
 
-      const values = [
-        [
-          // ═══ IDENTIFICACIÓN ═══
-          invoice.id,
-          toPeruTime(invoice.createdAt),
-          invoice.status || 'COMPLETED',
+  /**
+   * Crea una hoja (pestaña) en el spreadsheet con formato estandarizado
+   * Usado tanto por createInvoicesSheet como createUserSheet
+   */
+  private async createSheet(sheetName: string, sheetId?: number): Promise<void> {
+    // Check if sheet exists
+    const spreadsheet = await this.sheets.spreadsheets.get({
+      spreadsheetId: this.sheetsId,
+    })
 
-          // ═══ VERIFICACIÓN SUNAT ═══
-          estadoSunat,
-          estadoCpDescripcion,
-          estadoRucDescripcion,
-          observaciones,
-          fechaVerificacion,
+    const sheetExists = spreadsheet.data.sheets?.some((sheet: any) => sheet.properties?.title === sheetName)
 
-          // ═══ COMPROBANTE ═══
-          invoice.documentType || '',
-          invoice.documentTypeCode || '',
-          invoice.serieNumero || invoice.invoiceNumber || '',
-          invoice.invoiceDate ? toPeruTime(invoice.invoiceDate).split(' ')[0] : '',
+    if (sheetExists) {
+      log.info(`Pestana "${sheetName}" ya existe`)
+      return
+    }
 
-          // ═══ EMISOR ═══
-          invoice.rucEmisor || '',
-          invoice.razonSocialEmisor || invoice.vendorName || '',
-          invoice.domicilioFiscalEmisor || '',
+    log.info(`Creando pestana "${sheetName}"...`)
 
-          // ═══ RECEPTOR ═══
-          invoice.rucReceptor || '',
-          invoice.dniReceptor || '',
-          invoice.razonSocialReceptor || '',
-
-          // ═══ MONTOS ═══
-          invoice.subtotal || '',
-          invoice.igvTasa || '',
-          invoice.igvMonto || invoice.taxAmount || '',
-          invoice.totalAmount || '',
-          invoice.currency || 'PEN',
-
-          // ═══ METADATA ═══
-          usuario,
-          invoice.imageUrl,
+    // Create the sheet
+    await this.sheets.spreadsheets.batchUpdate({
+      spreadsheetId: this.sheetsId,
+      resource: {
+        requests: [
+          {
+            addSheet: {
+              properties: {
+                title: sheetName,
+                ...(sheetId !== undefined && { sheetId }),
+              },
+            },
+          },
         ],
-      ]
+      },
+    })
 
-      console.log(`📊 GoogleSheetsService.appendInvoiceToUserSheet - Enviando a Sheets API en pestaña ${sheetName}...`, {
-        sheetsId: this.sheetsId,
-        range: `${sheetName}!A:Y`,
-        rowLength: values[0].length
+    // Get the sheet ID (either provided or dynamically fetched)
+    let finalSheetId = sheetId
+    if (finalSheetId === undefined) {
+      const updatedSpreadsheet = await this.sheets.spreadsheets.get({
+        spreadsheetId: this.sheetsId,
       })
+
+      const newSheet = updatedSpreadsheet.data.sheets?.find((sheet: any) => sheet.properties?.title === sheetName)
+
+      finalSheetId = newSheet?.properties?.sheetId || 0
+    }
+
+    // Add header row
+    await this.sheets.spreadsheets.values.update({
+      spreadsheetId: this.sheetsId,
+      range: `${sheetName}!A1:Y1`,
+      valueInputOption: 'RAW',
+      resource: {
+        values: [SHEET_HEADERS],
+      },
+    })
+
+    // Format header row and data rows
+    await this.sheets.spreadsheets.batchUpdate({
+      spreadsheetId: this.sheetsId,
+      resource: {
+        requests: [
+          {
+            repeatCell: {
+              range: {
+                sheetId: finalSheetId,
+                startRowIndex: 0,
+                endRowIndex: 1,
+              },
+              cell: {
+                userEnteredFormat: HEADER_FORMAT,
+              },
+              fields: 'userEnteredFormat',
+            },
+          },
+          {
+            repeatCell: {
+              range: {
+                sheetId: finalSheetId,
+                startRowIndex: 1,
+                endRowIndex: 1000,
+              },
+              cell: {
+                userEnteredFormat: DATA_ROW_FORMAT,
+              },
+              fields: 'userEnteredFormat(backgroundColor,textFormat,padding,verticalAlignment)',
+            },
+          },
+          {
+            updateDimensionProperties: {
+              range: {
+                sheetId: finalSheetId,
+                dimension: 'ROWS',
+                startIndex: 1,
+                endIndex: 1000,
+              },
+              properties: {
+                pixelSize: 21,
+              },
+              fields: 'pixelSize',
+            },
+          },
+          {
+            updateSheetProperties: {
+              properties: {
+                sheetId: finalSheetId,
+                gridProperties: {
+                  frozenRowCount: 1,
+                },
+              },
+              fields: 'gridProperties.frozenRowCount',
+            },
+          },
+        ],
+      },
+    })
+
+    log.info(`Pestana "${sheetName}" creada exitosamente`)
+  }
+
+  async appendInvoiceToUserSheet(invoice: InvoiceData, sheetName: string): Promise<number> {
+    log.info(`appendInvoiceToUserSheet - Iniciando en pestana "${sheetName}"...`)
+    try {
+      const values = [this.buildInvoiceRow(invoice)]
 
       const response = await this.sheets.spreadsheets.values.append({
         spreadsheetId: this.sheetsId,
@@ -237,143 +361,23 @@ export class GoogleSheetsService {
         resource: { values },
       })
 
-      console.log(`📊 GoogleSheetsService.appendInvoiceToUserSheet - Respuesta recibida para ${sheetName}:`, response.data.updates)
-
       // Extract row number from the update range
       const updatedRange = response.data.updates?.updatedRange || ''
-      console.log(`📊 GoogleSheetsService.appendInvoiceToUserSheet - updatedRange:`, updatedRange)
-
       const match = updatedRange.match(/![A-Z]+(\d+):/)
       const rowId = match ? parseInt(match[1]) : 0
 
-      console.log(`✅ GoogleSheetsService.appendInvoiceToUserSheet - Completado en ${sheetName}! Row ID:`, rowId)
+      log.info(`appendInvoiceToUserSheet - Completado en ${sheetName}! Row ID: ${rowId}`)
       return rowId
     } catch (error) {
-      console.error(`❌ GoogleSheetsService.appendInvoiceToUserSheet - ERROR en ${sheetName}:`, error)
-      console.error('❌ Error completo:', JSON.stringify(error, null, 2))
+      log.error(`appendInvoiceToUserSheet - ERROR en ${sheetName}`, error)
       throw new Error(`Failed to append invoice to Google Sheets (${sheetName})`)
     }
   }
 
   async appendInvoice(invoice: InvoiceData): Promise<number> {
-    console.log('📊 GoogleSheetsService.appendInvoice - Iniciando...')
+    log.info('📊 GoogleSheetsService.appendInvoice - Iniciando...')
     try {
-      console.log('📊 GoogleSheetsService.appendInvoice - Preparando datos...')
-      // 🔐 INTERPRETAR ESTADO SUNAT
-      let estadoSunat = '⏳ PENDIENTE'
-      let estadoCpDescripcion = ''
-      let estadoRucDescripcion = ''
-
-      if (invoice.sunatVerified === true) {
-        estadoSunat = '✅ VÁLIDO'
-      } else if (invoice.sunatVerified === false) {
-        estadoSunat = '❌ NO VÁLIDO'
-      }
-
-      // Decodificar código Estado CP según SUNAT
-      switch (invoice.sunatEstadoCp) {
-        case '1':
-          estadoCpDescripcion = '1 - VÁLIDO'
-          break
-        case '0':
-          estadoCpDescripcion = '0 - NO EXISTE'
-          break
-        case '2':
-          estadoCpDescripcion = '2 - ANULADO'
-          break
-        case '3':
-          estadoCpDescripcion = '3 - RECHAZADO'
-          break
-        default:
-          estadoCpDescripcion = invoice.sunatEstadoCp || ''
-      }
-
-      // Decodificar Estado RUC según SUNAT
-      switch (invoice.sunatEstadoRuc) {
-        case '00':
-          estadoRucDescripcion = '00 - ACTIVO'
-          break
-        case '01':
-          estadoRucDescripcion = '01 - BAJA PROVISIONAL'
-          break
-        case '02':
-          estadoRucDescripcion = '02 - BAJA DEFINITIVA'
-          break
-        case '03':
-          estadoRucDescripcion = '03 - BAJA DE OFICIO'
-          break
-        default:
-          estadoRucDescripcion = invoice.sunatEstadoRuc || ''
-      }
-
-      // Formatear observaciones SUNAT
-      let observaciones = ''
-      if (invoice.sunatObservaciones && Array.isArray(invoice.sunatObservaciones)) {
-        observaciones = invoice.sunatObservaciones.join('; ')
-      }
-
-      // Función helper para convertir fecha a hora de Perú (UTC-5)
-      const toPeruTime = (date: Date): string => {
-        const peruDate = new Date(date.getTime() - (5 * 60 * 60 * 1000)) // UTC-5
-        return peruDate.toISOString().replace('T', ' ').substring(0, 19)
-      }
-
-      // Formatear fecha de verificación SUNAT
-      const fechaVerificacion = invoice.sunatVerifiedAt
-        ? toPeruTime(invoice.sunatVerifiedAt)
-        : ''
-
-      // Formatear usuario
-      const usuario = invoice.userName || invoice.userEmail || ''
-
-      const values = [
-        [
-          // ═══ IDENTIFICACIÓN ═══
-          invoice.id,
-          toPeruTime(invoice.createdAt),
-          invoice.status || 'COMPLETED',
-
-          // ═══ VERIFICACIÓN SUNAT ═══
-          estadoSunat,
-          estadoCpDescripcion,
-          estadoRucDescripcion,
-          observaciones,
-          fechaVerificacion,
-
-          // ═══ COMPROBANTE ═══
-          invoice.documentType || '',
-          invoice.documentTypeCode || '',
-          invoice.serieNumero || invoice.invoiceNumber || '',
-          invoice.invoiceDate ? toPeruTime(invoice.invoiceDate).split(' ')[0] : '',
-
-          // ═══ EMISOR ═══
-          invoice.rucEmisor || '',
-          invoice.razonSocialEmisor || invoice.vendorName || '',
-          invoice.domicilioFiscalEmisor || '',
-
-          // ═══ RECEPTOR ═══
-          invoice.rucReceptor || '',
-          invoice.dniReceptor || '',
-          invoice.razonSocialReceptor || '',
-
-          // ═══ MONTOS ═══
-          invoice.subtotal || '',
-          invoice.igvTasa || '',
-          invoice.igvMonto || invoice.taxAmount || '',
-          invoice.totalAmount || '',
-          invoice.currency || 'PEN',
-
-          // ═══ METADATA ═══
-          usuario,
-          invoice.imageUrl,
-        ],
-      ]
-
-      console.log('📊 GoogleSheetsService.appendInvoice - Enviando a Sheets API...', {
-        sheetsId: this.sheetsId,
-        range: 'Invoices!A:Y',
-        rowLength: values[0].length
-      })
+      const values = [this.buildInvoiceRow(invoice)]
 
       const response = await this.sheets.spreadsheets.values.append({
         spreadsheetId: this.sheetsId,
@@ -383,24 +387,15 @@ export class GoogleSheetsService {
         resource: { values },
       })
 
-      console.log('📊 GoogleSheetsService.appendInvoice - Respuesta recibida:', response.data.updates)
-
-      // Extract row number from the update range (e.g., "Invoices!A2:Y2" or "Invoices!S5:AQ5")
+      // Extract row number from the update range
       const updatedRange = response.data.updates?.updatedRange || ''
-      console.log('📊 GoogleSheetsService.appendInvoice - updatedRange:', updatedRange)
-
-      // Match any column letter(s) followed by row number: !A2: or !S5: or !AA10:
       const match = updatedRange.match(/![A-Z]+(\d+):/)
       const rowId = match ? parseInt(match[1]) : 0
-
-      console.log('📊 GoogleSheetsService.appendInvoice - Aplicando formato limpio a fila', rowId)
 
       // APLICAR FORMATO LIMPIO A LA FILA RECIÉN AGREGADA
       if (rowId > 0) {
         try {
-          // Obtener el sheetId correcto de la hoja "Invoices"
           const sheetId = await this.getInvoicesSheetId()
-          console.log('📊 GoogleSheetsService.appendInvoice - sheetId obtenido:', sheetId)
 
           await this.sheets.spreadsheets.batchUpdate({
             spreadsheetId: this.sheetsId,
@@ -414,29 +409,7 @@ export class GoogleSheetsService {
                       endRowIndex: rowId,
                     },
                     cell: {
-                      userEnteredFormat: {
-                        backgroundColor: {
-                          red: 1.0,
-                          green: 1.0,
-                          blue: 1.0,
-                        },
-                        textFormat: {
-                          foregroundColor: {
-                            red: 0.0,
-                            green: 0.0,
-                            blue: 0.0,
-                          },
-                          fontSize: 10,
-                          bold: false,
-                        },
-                        padding: {
-                          top: 0,
-                          bottom: 0,
-                          left: 2,
-                          right: 2,
-                        },
-                        verticalAlignment: 'MIDDLE',
-                      },
+                      userEnteredFormat: DATA_ROW_FORMAT,
                     },
                     fields: 'userEnteredFormat',
                   },
@@ -458,25 +431,20 @@ export class GoogleSheetsService {
               ],
             },
           })
-          console.log('✅ Formato limpio aplicado a fila', rowId)
         } catch (formatError) {
-          console.error('⚠️ Error aplicando formato (no crítico):', formatError)
+          log.error('⚠️ Error aplicando formato (no crítico):', formatError)
         }
       }
 
-      console.log('✅ GoogleSheetsService.appendInvoice - Completado! Row ID:', rowId)
+      log.info('✅ GoogleSheetsService.appendInvoice - Completado! Row ID:', rowId)
       return rowId
     } catch (error) {
-      console.error('❌ GoogleSheetsService.appendInvoice - ERROR:', error)
-      console.error('❌ Error completo:', JSON.stringify(error, null, 2))
+      log.error('❌ GoogleSheetsService.appendInvoice - ERROR:', error)
       throw new Error('Failed to append invoice to Google Sheets')
     }
   }
 
-  async uploadImageToDrive(
-    imageBuffer: Buffer,
-    fileName: string
-  ): Promise<string> {
+  async uploadImageToDrive(imageBuffer: Buffer, fileName: string): Promise<string> {
     try {
       const response = await this.drive.files.create({
         requestBody: {
@@ -506,104 +474,15 @@ export class GoogleSheetsService {
 
       return response.data.webViewLink || ''
     } catch (error) {
-      console.error('Error uploading to Google Drive:', error)
+      log.error('Error uploading to Google Drive:', error)
       throw new Error('Failed to upload image to Google Drive')
     }
   }
 
   async updateInvoice(rowId: number, invoice: InvoiceData): Promise<void> {
-    console.log(`📊 GoogleSheetsService.updateInvoice - Actualizando fila ${rowId}...`)
+    log.info(`updateInvoice - Actualizando fila ${rowId}...`)
     try {
-      // Preparar los mismos datos que en appendInvoice
-      let estadoSunat = '⏳ PENDIENTE'
-      let estadoCpDescripcion = ''
-      let estadoRucDescripcion = ''
-
-      if (invoice.sunatVerified === true) {
-        estadoSunat = '✅ VÁLIDO'
-      } else if (invoice.sunatVerified === false) {
-        estadoSunat = '❌ NO VÁLIDO'
-      }
-
-      switch (invoice.sunatEstadoCp) {
-        case '1':
-          estadoCpDescripcion = '1 - VÁLIDO'
-          break
-        case '0':
-          estadoCpDescripcion = '0 - NO EXISTE'
-          break
-        case '2':
-          estadoCpDescripcion = '2 - ANULADO'
-          break
-        case '3':
-          estadoCpDescripcion = '3 - RECHAZADO'
-          break
-        default:
-          estadoCpDescripcion = invoice.sunatEstadoCp || ''
-      }
-
-      switch (invoice.sunatEstadoRuc) {
-        case '00':
-          estadoRucDescripcion = '00 - ACTIVO'
-          break
-        case '01':
-          estadoRucDescripcion = '01 - BAJA PROVISIONAL'
-          break
-        case '02':
-          estadoRucDescripcion = '02 - BAJA DEFINITIVA'
-          break
-        case '03':
-          estadoRucDescripcion = '03 - BAJA DE OFICIO'
-          break
-        default:
-          estadoRucDescripcion = invoice.sunatEstadoRuc || ''
-      }
-
-      let observaciones = ''
-      if (invoice.sunatObservaciones && Array.isArray(invoice.sunatObservaciones)) {
-        observaciones = invoice.sunatObservaciones.join('; ')
-      }
-
-      const toPeruTime = (date: Date): string => {
-        const peruDate = new Date(date.getTime() - (5 * 60 * 60 * 1000))
-        return peruDate.toISOString().replace('T', ' ').substring(0, 19)
-      }
-
-      const fechaVerificacion = invoice.sunatVerifiedAt
-        ? toPeruTime(invoice.sunatVerifiedAt)
-        : ''
-
-      const usuario = invoice.userName || invoice.userEmail || ''
-
-      const values = [
-        [
-          invoice.id,
-          toPeruTime(invoice.createdAt),
-          invoice.status || 'COMPLETED',
-          estadoSunat,
-          estadoCpDescripcion,
-          estadoRucDescripcion,
-          observaciones,
-          fechaVerificacion,
-          invoice.documentType || '',
-          invoice.documentTypeCode || '',
-          invoice.serieNumero || invoice.invoiceNumber || '',
-          invoice.invoiceDate ? toPeruTime(invoice.invoiceDate).split(' ')[0] : '',
-          invoice.rucEmisor || '',
-          invoice.razonSocialEmisor || invoice.vendorName || '',
-          invoice.domicilioFiscalEmisor || '',
-          invoice.rucReceptor || '',
-          invoice.dniReceptor || '',
-          invoice.razonSocialReceptor || '',
-          invoice.subtotal || '',
-          invoice.igvTasa || '',
-          invoice.igvMonto || invoice.taxAmount || '',
-          invoice.totalAmount || '',
-          invoice.currency || 'PEN',
-          usuario,
-          invoice.imageUrl,
-        ],
-      ]
+      const values = [this.buildInvoiceRow(invoice)]
 
       await this.sheets.spreadsheets.values.update({
         spreadsheetId: this.sheetsId,
@@ -612,407 +491,27 @@ export class GoogleSheetsService {
         resource: { values },
       })
 
-      console.log(`✅ GoogleSheetsService.updateInvoice - Fila ${rowId} actualizada`)
+      log.info(`updateInvoice - Fila ${rowId} actualizada`)
     } catch (error) {
-      console.error(`❌ GoogleSheetsService.updateInvoice - ERROR:`, error)
+      log.error('updateInvoice - ERROR', error)
       throw new Error('Failed to update invoice in Google Sheets')
     }
   }
 
   async createUserSheet(sheetName: string): Promise<void> {
     try {
-      // Check if sheet exists
-      const spreadsheet = await this.sheets.spreadsheets.get({
-        spreadsheetId: this.sheetsId,
-      })
-
-      const sheetExists = spreadsheet.data.sheets?.some(
-        (sheet: any) => sheet.properties?.title === sheetName
-      )
-
-      if (!sheetExists) {
-        console.log(`📝 Creando pestaña "${sheetName}"...`)
-        // Create the sheet
-        await this.sheets.spreadsheets.batchUpdate({
-          spreadsheetId: this.sheetsId,
-          resource: {
-            requests: [
-              {
-                addSheet: {
-                  properties: {
-                    title: sheetName,
-                  },
-                },
-              },
-            ],
-          },
-        })
-
-        // Get the new sheet ID
-        const updatedSpreadsheet = await this.sheets.spreadsheets.get({
-          spreadsheetId: this.sheetsId,
-        })
-
-        const newSheet = updatedSpreadsheet.data.sheets?.find(
-          (sheet: any) => sheet.properties?.title === sheetName
-        )
-
-        const newSheetId = newSheet?.properties?.sheetId || 0
-
-        // Add header row with the same structure as Invoices
-        await this.sheets.spreadsheets.values.update({
-          spreadsheetId: this.sheetsId,
-          range: `${sheetName}!A1:Y1`,
-          valueInputOption: 'RAW',
-          resource: {
-            values: [
-              [
-                // ═══ IDENTIFICACIÓN ═══
-                'ID',
-                'Fecha Registro',
-                'Estado Procesamiento',
-
-                // ═══ VERIFICACIÓN SUNAT ═══
-                '✅ Estado SUNAT',
-                '📋 Código Estado CP',
-                '🏢 Estado RUC',
-                '⚠️ Observaciones SUNAT',
-                '📅 Fecha Verificación SUNAT',
-
-                // ═══ COMPROBANTE ═══
-                '📄 Tipo Documento',
-                '🔢 Código SUNAT',
-                '📌 Serie-Número',
-                '📆 Fecha Emisión',
-
-                // ═══ EMISOR ═══
-                '🏭 RUC Emisor',
-                '🏢 Razón Social Emisor',
-                '📍 Domicilio Fiscal Emisor',
-
-                // ═══ RECEPTOR ═══
-                '🏢 RUC Receptor',
-                '🆔 DNI Receptor',
-                '👤 Razón Social Receptor',
-
-                // ═══ MONTOS ═══
-                '💵 OP Gravada',
-                '📊 IGV Tasa %',
-                '💰 IGV Monto',
-                '💸 Total a Pagar',
-                '💱 Moneda',
-
-                // ═══ METADATA ═══
-                '👤 Usuario',
-                '🖼️ Imagen URL',
-              ],
-            ],
-          },
-        })
-
-        // Format header row and data rows
-        await this.sheets.spreadsheets.batchUpdate({
-          spreadsheetId: this.sheetsId,
-          resource: {
-            requests: [
-              {
-                repeatCell: {
-                  range: {
-                    sheetId: newSheetId,
-                    startRowIndex: 0,
-                    endRowIndex: 1,
-                  },
-                  cell: {
-                    userEnteredFormat: {
-                      backgroundColor: {
-                        red: 0.2,
-                        green: 0.4,
-                        blue: 0.8,
-                      },
-                      textFormat: {
-                        foregroundColor: {
-                          red: 1.0,
-                          green: 1.0,
-                          blue: 1.0,
-                        },
-                        fontSize: 10,
-                        bold: true,
-                      },
-                      padding: {
-                        top: 4,
-                        bottom: 4,
-                        left: 4,
-                        right: 4,
-                      },
-                      horizontalAlignment: 'CENTER',
-                      verticalAlignment: 'MIDDLE',
-                    },
-                  },
-                  fields: 'userEnteredFormat',
-                },
-              },
-              {
-                repeatCell: {
-                  range: {
-                    sheetId: newSheetId,
-                    startRowIndex: 1,
-                    endRowIndex: 1000,
-                  },
-                  cell: {
-                    userEnteredFormat: {
-                      backgroundColor: {
-                        red: 1.0,
-                        green: 1.0,
-                        blue: 1.0,
-                      },
-                      textFormat: {
-                        foregroundColor: {
-                          red: 0.0,
-                          green: 0.0,
-                          blue: 0.0,
-                        },
-                        fontSize: 10,
-                        bold: false,
-                      },
-                      padding: {
-                        top: 0,
-                        bottom: 0,
-                        left: 2,
-                        right: 2,
-                      },
-                      verticalAlignment: 'MIDDLE',
-                    },
-                  },
-                  fields: 'userEnteredFormat(backgroundColor,textFormat,padding,verticalAlignment)',
-                },
-              },
-              {
-                updateDimensionProperties: {
-                  range: {
-                    sheetId: newSheetId,
-                    dimension: 'ROWS',
-                    startIndex: 1,
-                    endIndex: 1000,
-                  },
-                  properties: {
-                    pixelSize: 21,
-                  },
-                  fields: 'pixelSize',
-                },
-              },
-              {
-                updateSheetProperties: {
-                  properties: {
-                    sheetId: newSheetId,
-                    gridProperties: {
-                      frozenRowCount: 1,
-                    },
-                  },
-                  fields: 'gridProperties.frozenRowCount',
-                },
-              },
-            ],
-          },
-        })
-
-        console.log(`✅ Pestaña "${sheetName}" creada exitosamente`)
-      } else {
-        console.log(`✓ Pestaña "${sheetName}" ya existe`)
-      }
+      await this.createSheet(sheetName)
     } catch (error) {
-      console.error(`Error creating ${sheetName} sheet:`, error)
+      log.error(`Error creating ${sheetName} sheet`, error)
       throw new Error(`Failed to create ${sheetName} sheet`)
     }
   }
 
   async createInvoicesSheet(): Promise<void> {
     try {
-      // Check if "Invoices" sheet exists
-      const spreadsheet = await this.sheets.spreadsheets.get({
-        spreadsheetId: this.sheetsId,
-      })
-
-      const sheetExists = spreadsheet.data.sheets?.some(
-        (sheet: any) => sheet.properties?.title === 'Invoices'
-      )
-
-      if (!sheetExists) {
-        // Create the sheet
-        await this.sheets.spreadsheets.batchUpdate({
-          spreadsheetId: this.sheetsId,
-          resource: {
-            requests: [
-              {
-                addSheet: {
-                  properties: {
-                    title: 'Invoices',
-                  },
-                },
-              },
-            ],
-          },
-        })
-
-        // Add header row con nuevo orden SINCRONIZADO CON SUNAT
-        await this.sheets.spreadsheets.values.update({
-          spreadsheetId: this.sheetsId,
-          range: 'Invoices!A1:Y1',
-          valueInputOption: 'RAW',
-          resource: {
-            values: [
-              [
-                // ═══ IDENTIFICACIÓN ═══
-                'ID',
-                'Fecha Registro',
-                'Estado Procesamiento',
-
-                // ═══ VERIFICACIÓN SUNAT ═══
-                '✅ Estado SUNAT',
-                '📋 Código Estado CP',
-                '🏢 Estado RUC',
-                '⚠️ Observaciones SUNAT',
-                '📅 Fecha Verificación SUNAT',
-
-                // ═══ COMPROBANTE ═══
-                '📄 Tipo Documento',
-                '🔢 Código SUNAT',
-                '📌 Serie-Número',
-                '📆 Fecha Emisión',
-
-                // ═══ EMISOR ═══
-                '🏭 RUC Emisor',
-                '🏢 Razón Social Emisor',
-                '📍 Domicilio Fiscal Emisor',
-
-                // ═══ RECEPTOR ═══
-                '🏢 RUC Receptor',
-                '🆔 DNI Receptor',
-                '👤 Razón Social Receptor',
-
-                // ═══ MONTOS ═══
-                '💵 OP Gravada',
-                '📊 IGV Tasa %',
-                '💰 IGV Monto',
-                '💸 Total a Pagar',
-                '💱 Moneda',
-
-                // ═══ METADATA ═══
-                '👤 Usuario',
-                '🖼️ Imagen URL',
-              ],
-            ],
-          },
-        })
-
-        // Format header row con colores y estilos + formato compacto para filas
-        await this.sheets.spreadsheets.batchUpdate({
-          spreadsheetId: this.sheetsId,
-          resource: {
-            requests: [
-              {
-                repeatCell: {
-                  range: {
-                    sheetId: 0,
-                    startRowIndex: 0,
-                    endRowIndex: 1,
-                  },
-                  cell: {
-                    userEnteredFormat: {
-                      backgroundColor: {
-                        red: 0.2,
-                        green: 0.4,
-                        blue: 0.8,
-                      },
-                      textFormat: {
-                        foregroundColor: {
-                          red: 1.0,
-                          green: 1.0,
-                          blue: 1.0,
-                        },
-                        fontSize: 10,
-                        bold: true,
-                      },
-                      padding: {
-                        top: 4,
-                        bottom: 4,
-                        left: 4,
-                        right: 4,
-                      },
-                      horizontalAlignment: 'CENTER',
-                      verticalAlignment: 'MIDDLE',
-                    },
-                  },
-                  fields: 'userEnteredFormat',
-                },
-              },
-              {
-                // Formato LIMPIO para filas de datos (sin colores, sin negritas, sin padding)
-                repeatCell: {
-                  range: {
-                    sheetId: 0,
-                    startRowIndex: 1,
-                    endRowIndex: 1000,
-                  },
-                  cell: {
-                    userEnteredFormat: {
-                      backgroundColor: {
-                        red: 1.0,
-                        green: 1.0,
-                        blue: 1.0,
-                      },
-                      textFormat: {
-                        foregroundColor: {
-                          red: 0.0,
-                          green: 0.0,
-                          blue: 0.0,
-                        },
-                        fontSize: 10,
-                        bold: false,
-                      },
-                      padding: {
-                        top: 0,
-                        bottom: 0,
-                        left: 2,
-                        right: 2,
-                      },
-                      verticalAlignment: 'MIDDLE',
-                    },
-                  },
-                  fields: 'userEnteredFormat(backgroundColor,textFormat,padding,verticalAlignment)',
-                },
-              },
-              {
-                // Altura de filas compacta
-                updateDimensionProperties: {
-                  range: {
-                    sheetId: 0,
-                    dimension: 'ROWS',
-                    startIndex: 1,
-                    endIndex: 1000,
-                  },
-                  properties: {
-                    pixelSize: 21,
-                  },
-                  fields: 'pixelSize',
-                },
-              },
-              {
-                updateSheetProperties: {
-                  properties: {
-                    sheetId: 0,
-                    gridProperties: {
-                      frozenRowCount: 1,
-                    },
-                  },
-                  fields: 'gridProperties.frozenRowCount',
-                },
-              },
-            ],
-          },
-        })
-      }
+      await this.createSheet('Invoices', 0)
     } catch (error) {
-      console.error('Error creating Invoices sheet:', error)
+      log.error('Error creating Invoices sheet:', error)
       throw new Error('Failed to create Invoices sheet')
     }
   }

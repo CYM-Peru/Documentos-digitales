@@ -1,4 +1,7 @@
 import { parseStringPromise } from 'xml2js'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('UBLXMLParser')
 
 /**
  * Datos extraídos de un XML UBL 2.1
@@ -72,8 +75,8 @@ export class UBLXMLParser {
         attrNameProcessors: [this.stripNamespaces],
       })
 
-      // El root puede ser "Invoice" o tener namespace
-      const invoice = result.Invoice || result
+      // El root puede ser "Invoice", "CreditNote", "DebitNote" o tener namespace
+      const invoice = result.Invoice || result.CreditNote || result.DebitNote || result
 
       return {
         // Datos del comprobante
@@ -114,7 +117,7 @@ export class UBLXMLParser {
         certificadoEmisor: this.extractCertificateInfo(xmlContent),
       }
     } catch (error: any) {
-      console.error('❌ Error al parsear XML UBL:', error.message)
+      log.error('Error al parsear XML UBL', error)
       throw new Error(`Failed to parse UBL XML: ${error.message}`)
     }
   }
@@ -287,16 +290,34 @@ export class UBLXMLParser {
 
   /**
    * Extrae monto del IGV
+   * Busca el TaxTotal cuyo TaxSubtotal tiene TaxScheme/ID = '1000' (IGV en SUNAT)
+   * Si no lo encuentra, usa el primer TaxTotal como fallback
    */
   private static extractIGV(invoice: any): number {
     try {
-      const taxTotal = Array.isArray(invoice.TaxTotal)
-        ? invoice.TaxTotal[0]
-        : invoice.TaxTotal
+      const taxTotals = Array.isArray(invoice.TaxTotal) ? invoice.TaxTotal : invoice.TaxTotal ? [invoice.TaxTotal] : []
 
-      if (!taxTotal) return 0
+      if (taxTotals.length === 0) return 0
 
-      const taxAmount = this.extractText(taxTotal.TaxAmount)
+      // Buscar el TaxTotal cuyo TaxSubtotal tiene TaxScheme/ID = '1000' (IGV)
+      for (const taxTotal of taxTotals) {
+        const subtotals = Array.isArray(taxTotal.TaxSubtotal)
+          ? taxTotal.TaxSubtotal
+          : taxTotal.TaxSubtotal
+            ? [taxTotal.TaxSubtotal]
+            : []
+
+        for (const sub of subtotals) {
+          const schemeId = this.extractText(sub?.TaxCategory?.TaxScheme?.ID)
+          if (schemeId === '1000') {
+            const taxAmount = this.extractText(taxTotal.TaxAmount)
+            return parseFloat(taxAmount) || 0
+          }
+        }
+      }
+
+      // Fallback: usar el primer TaxTotal
+      const taxAmount = this.extractText(taxTotals[0].TaxAmount)
       return parseFloat(taxAmount) || 0
     } catch {
       return 0
@@ -347,7 +368,7 @@ export class UBLXMLParser {
    */
   private static extractItems(invoice: any): UBLInvoiceItem[] {
     try {
-      let lines = invoice.InvoiceLine
+      let lines = invoice.InvoiceLine || invoice.CreditNoteLine || invoice.DebitNoteLine
       if (!lines) return []
 
       // Asegurar que sea un array
@@ -358,8 +379,9 @@ export class UBLXMLParser {
       return lines.map((line: any) => {
         const item = line.Item
         const price = line.Price
-        const quantity = parseFloat(this.extractText(line.InvoicedQuantity)) || 0
-        const unitCode = this.extractText(line.InvoicedQuantity?.$?.unitCode) || 'NIU'
+        const quantityField = line.InvoicedQuantity || line.CreditedQuantity || line.DebitedQuantity
+        const quantity = parseFloat(this.extractText(quantityField)) || 0
+        const unitCode = this.extractText(quantityField?.$?.unitCode) || 'NIU'
 
         // Calcular montos
         const precioUnitario = parseFloat(this.extractText(price?.PriceAmount)) || 0
@@ -368,6 +390,10 @@ export class UBLXMLParser {
         // Extraer IGV del item
         const taxTotal = Array.isArray(line.TaxTotal) ? line.TaxTotal[0] : line.TaxTotal
         const igv = parseFloat(this.extractText(taxTotal?.TaxAmount)) || 0
+
+        // Extraer tasa IGV del XML en vez de hardcodear
+        const taxSubtotal = Array.isArray(taxTotal?.TaxSubtotal) ? taxTotal.TaxSubtotal[0] : taxTotal?.TaxSubtotal
+        const taxPercent = this.extractText(taxSubtotal?.TaxCategory?.Percent || taxSubtotal?.Percent)
 
         const precioTotal = valorVenta + igv
 
@@ -381,11 +407,11 @@ export class UBLXMLParser {
           valorVenta: valorVenta,
           igv: igv,
           precioTotal: precioTotal,
-          tasaIgv: 18, // Por defecto 18% en Perú
+          tasaIgv: parseFloat(taxPercent) || 18,
         }
       })
     } catch (error) {
-      console.error('Error al extraer items:', error)
+      log.error('Error al extraer items', error)
       return []
     }
   }
@@ -411,7 +437,7 @@ export class UBLXMLParser {
    */
   private static extractNotes(invoice: any): string {
     try {
-      let notes = invoice.Note
+      const notes = invoice.Note
       if (!notes) return ''
 
       if (Array.isArray(notes)) {
@@ -464,7 +490,13 @@ export class UBLXMLParser {
   static isValidUBL(xmlContent: string): boolean {
     // Verificar que contenga elementos básicos de UBL
     const hasUBLNamespace = xmlContent.includes('urn:oasis:names:specification:ubl:schema')
-    const hasInvoiceTag = xmlContent.includes('<Invoice') || xmlContent.includes(':Invoice')
+    const hasInvoiceTag =
+      xmlContent.includes('<Invoice') ||
+      xmlContent.includes(':Invoice') ||
+      xmlContent.includes('<CreditNote') ||
+      xmlContent.includes(':CreditNote') ||
+      xmlContent.includes('<DebitNote') ||
+      xmlContent.includes(':DebitNote')
 
     return hasUBLNamespace || hasInvoiceTag
   }

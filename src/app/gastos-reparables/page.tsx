@@ -4,9 +4,10 @@ import { useEffect, useState, useCallback, useRef, lazy, Suspense } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import { signOut } from 'next-auth/react'
-import { motion } from 'framer-motion'
 import gsap from 'gsap'
-import { User } from 'lucide-react'
+import { User } from '@/lib/icons'
+import { toast } from '@/lib/toast'
+import { apiUrl, assetUrl } from '@/lib/api-url'
 
 // Lazy load del formulario igual que MovilidadForm en page.tsx
 const GastoReparableForm = lazy(() => import('@/components/GastoReparableForm'))
@@ -113,22 +114,25 @@ export default function GastosReparablesPage() {
     card: 'bg-white',
     cardBorder: 'border-slate-200',
     button: 'bg-white hover:bg-slate-50',
-    buttonText: 'text-gray-700'
+    buttonText: 'text-gray-700',
   }
 
   // Cargar planillas
   const loadPlanillas = useCallback(async () => {
     try {
       setLoading(true)
-      const url = sedeFilter !== 'all' && canFilterBySede
-        ? `/api/gastos-reparables?sede=${sedeFilter}`
-        : '/api/gastos-reparables'
+      const url =
+        sedeFilter !== 'all' && canFilterBySede
+          ? apiUrl(`/api/gastos-reparables?sede=${sedeFilter}`)
+          : apiUrl('/api/gastos-reparables')
 
       const response = await fetch(url)
       const data = await response.json()
       if (data.success) {
         setPlanillas(data.planillas)
-        const pendientes = data.planillas.filter((p: GastoReparable) => p.estadoAprobacion === 'PENDIENTE_APROBACION').length
+        const pendientes = data.planillas.filter(
+          (p: GastoReparable) => p.estadoAprobacion === 'PENDIENTE_APROBACION'
+        ).length
         const aprobadas = data.planillas.filter((p: GastoReparable) => p.estadoAprobacion === 'APROBADA').length
         const rechazadas = data.planillas.filter((p: GastoReparable) => p.estadoAprobacion === 'RECHAZADA').length
         setUserPlanillasCount({ pendientes, aprobadas, rechazadas })
@@ -143,7 +147,7 @@ export default function GastosReparablesPage() {
   // Cargar sedes
   const loadSedes = useCallback(async () => {
     try {
-      const response = await fetch('/api/sedes')
+      const response = await fetch(apiUrl('/api/sedes'))
       const data = await response.json()
       if (data.sedes) {
         setSedes(data.sedes)
@@ -156,7 +160,7 @@ export default function GastosReparablesPage() {
   // Cargar cajas chicas disponibles
   const loadCajasChicas = useCallback(async () => {
     try {
-      const response = await fetch('/api/cajas-chicas?soloAbiertas=true')
+      const response = await fetch(apiUrl('/api/cajas-chicas?soloAbiertas=true'))
       const data = await response.json()
       if (data.cajasChicas) {
         setCajasChicas(data.cajasChicas)
@@ -169,7 +173,7 @@ export default function GastosReparablesPage() {
   // Cargar rendiciones disponibles
   const loadRendiciones = useCallback(async () => {
     try {
-      const response = await fetch('/api/rendiciones?soloAbiertas=true')
+      const response = await fetch(apiUrl('/api/rendiciones?soloAbiertas=true'))
       const data = await response.json()
       if (data.rendiciones) {
         setRendiciones(data.rendiciones)
@@ -185,7 +189,7 @@ export default function GastosReparablesPage() {
 
     try {
       setAsignando(true)
-      const response = await fetch(`/api/gastos-reparables/${selectedPlanilla.id}/asignar-destino`, {
+      const response = await fetch(apiUrl(`/api/gastos-reparables/${selectedPlanilla.id}/asignar-destino`), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -198,7 +202,7 @@ export default function GastosReparablesPage() {
       const data = await response.json()
 
       if (data.success) {
-        alert(data.message + (data.sqlServerSaved ? ' (Sincronizado con sistema contable)' : ''))
+        toast.success(data.message + (data.sqlServerSaved ? ' (Sincronizado con sistema contable)' : ''))
         setSelectedPlanilla({
           ...selectedPlanilla,
           tipoOperacion: tipoAsignacion,
@@ -208,11 +212,11 @@ export default function GastosReparablesPage() {
         setNumeroAsignacion('')
         loadPlanillas()
       } else {
-        alert(data.error || 'Error al asignar')
+        toast.error(data.error || 'Error al asignar')
       }
     } catch (error: any) {
       console.error('Error:', error)
-      alert('Error al asignar destino')
+      toast.error('Error al asignar destino')
     } finally {
       setAsignando(false)
     }
@@ -257,21 +261,24 @@ export default function GastosReparablesPage() {
       const gpuProps = { force3D: true }
 
       if (logoIcon) {
-        gsap.fromTo(logoIcon,
+        gsap.fromTo(
+          logoIcon,
           { scale: 0.5, opacity: 0, ...gpuProps },
           { scale: 1, opacity: 1, duration, ease: 'power2.out', ...gpuProps }
         )
       }
 
       if (logoText) {
-        gsap.fromTo(logoText,
+        gsap.fromTo(
+          logoText,
           { x: -15, opacity: 0, ...gpuProps },
           { x: 0, opacity: 1, duration, delay: duration * 0.3, ease: 'power2.out', ...gpuProps }
         )
       }
 
       if (userAvatar) {
-        gsap.fromTo(userAvatar,
+        gsap.fromTo(
+          userAvatar,
           { scale: 0.5, opacity: 0, ...gpuProps },
           { scale: 1, opacity: 1, duration, delay: duration * 0.5, ease: 'power2.out', ...gpuProps }
         )
@@ -279,9 +286,10 @@ export default function GastosReparablesPage() {
 
       if (navButtons.length > 0) {
         navButtons.forEach((btn, i) => {
-          gsap.fromTo(btn,
+          gsap.fromTo(
+            btn,
             { y: -10, opacity: 0, ...gpuProps },
-            { y: 0, opacity: 1, duration: 0.3, delay: 0.3 + (i * stagger), ease: 'power2.out', ...gpuProps }
+            { y: 0, opacity: 1, duration: 0.3, delay: 0.3 + i * stagger, ease: 'power2.out', ...gpuProps }
           )
         })
       }
@@ -301,28 +309,32 @@ export default function GastosReparablesPage() {
       const gpuProps = { force3D: true }
 
       if (menuHeader) {
-        gsap.fromTo(menuHeader,
+        gsap.fromTo(
+          menuHeader,
           { y: -20, opacity: 0, ...gpuProps },
           { y: 0, opacity: 1, duration: 0.3, ease: 'power3.out', ...gpuProps }
         )
       }
 
       if (menuAvatar) {
-        gsap.fromTo(menuAvatar,
+        gsap.fromTo(
+          menuAvatar,
           { scale: 0, rotation: -180, ...gpuProps },
           { scale: 1, rotation: 0, duration: 0.5, delay: 0.1, ease: 'back.out(1.7)', ...gpuProps }
         )
       }
 
       if (closeBtn) {
-        gsap.fromTo(closeBtn,
+        gsap.fromTo(
+          closeBtn,
           { scale: 0, rotation: 90, ...gpuProps },
           { scale: 1, rotation: 0, duration: 0.3, delay: 0.2, ease: 'back.out(2)', ...gpuProps }
         )
       }
 
       if (menuItems.length > 0) {
-        gsap.fromTo(menuItems,
+        gsap.fromTo(
+          menuItems,
           { x: -40, opacity: 0, ...gpuProps },
           {
             x: 0,
@@ -331,7 +343,7 @@ export default function GastosReparablesPage() {
             stagger: 0.08,
             delay: 0.15,
             ease: 'power3.out',
-            ...gpuProps
+            ...gpuProps,
           }
         )
       }
@@ -364,7 +376,7 @@ export default function GastosReparablesPage() {
   // Aprobar/Rechazar planilla
   const handleApproval = async (planillaId: string, accion: 'APROBAR' | 'RECHAZAR', comentarios?: string) => {
     try {
-      const response = await fetch(`/api/gastos-reparables/${planillaId}/aprobar`, {
+      const response = await fetch(apiUrl(`/api/gastos-reparables/${planillaId}/aprobar`), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ accion, comentarios }),
@@ -373,14 +385,14 @@ export default function GastosReparablesPage() {
       const data = await response.json()
 
       if (data.success) {
-        alert(accion === 'APROBAR' ? 'Planilla aprobada' : 'Planilla rechazada')
+        toast.success(accion === 'APROBAR' ? 'Planilla aprobada' : 'Planilla rechazada')
         loadPlanillas()
       } else {
-        alert(data.error || 'Error al procesar')
+        toast.error(data.error || 'Error al procesar')
       }
     } catch (error) {
       console.error('Error:', error)
-      alert('Error al procesar')
+      toast.error('Error al procesar')
     }
   }
 
@@ -389,21 +401,21 @@ export default function GastosReparablesPage() {
     if (!confirm('¿Estas seguro de eliminar esta planilla?')) return
 
     try {
-      const response = await fetch(`/api/gastos-reparables/${planillaId}`, {
+      const response = await fetch(apiUrl(`/api/gastos-reparables/${planillaId}`), {
         method: 'DELETE',
       })
 
       const data = await response.json()
 
       if (data.success) {
-        alert('Planilla eliminada')
+        toast.success('Planilla eliminada')
         loadPlanillas()
       } else {
-        alert(data.error || 'Error al eliminar')
+        toast.error(data.error || 'Error al eliminar')
       }
     } catch (error) {
       console.error('Error:', error)
-      alert('Error al eliminar')
+      toast.error('Error al eliminar')
     }
   }
 
@@ -412,7 +424,7 @@ export default function GastosReparablesPage() {
     if (selectedIds.size === planillas.length) {
       setSelectedIds(new Set())
     } else {
-      setSelectedIds(new Set(planillas.map(p => p.id)))
+      setSelectedIds(new Set(planillas.map((p) => p.id)))
     }
   }
 
@@ -434,7 +446,7 @@ export default function GastosReparablesPage() {
 
     try {
       setBulkProcessing(true)
-      const response = await fetch('/api/gastos-reparables/bulk', {
+      const response = await fetch(apiUrl('/api/gastos-reparables/bulk'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -446,15 +458,15 @@ export default function GastosReparablesPage() {
       const data = await response.json()
 
       if (data.success) {
-        alert(data.message)
+        toast.success(data.message)
         setSelectedIds(new Set())
         loadPlanillas()
       } else {
-        alert(data.error || 'Error al eliminar')
+        toast.error(data.error || 'Error al eliminar')
       }
     } catch (error) {
       console.error('Error:', error)
-      alert('Error al eliminar en bloque')
+      toast.error('Error al eliminar en bloque')
     } finally {
       setBulkProcessing(false)
     }
@@ -465,7 +477,7 @@ export default function GastosReparablesPage() {
 
     try {
       setBulkProcessing(true)
-      const response = await fetch('/api/gastos-reparables/bulk', {
+      const response = await fetch(apiUrl('/api/gastos-reparables/bulk'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -487,17 +499,17 @@ export default function GastosReparablesPage() {
         if (data.sqlServerSaved > 0) {
           msg += ` | ${data.sqlServerSaved} sincronizada(s) con sistema contable`
         }
-        alert(msg)
+        toast.success(msg)
         setSelectedIds(new Set())
         setShowBulkAssignModal(false)
         setNumeroAsignacion('')
         loadPlanillas()
       } else {
-        alert(data.error || 'Error al asignar')
+        toast.error(data.error || 'Error al asignar')
       }
     } catch (error) {
       console.error('Error:', error)
-      alert('Error al asignar en bloque')
+      toast.error('Error al asignar en bloque')
     } finally {
       setBulkProcessing(false)
     }
@@ -510,7 +522,12 @@ export default function GastosReparablesPage() {
   // Logout
   const handleLogout = () => {
     sessionStorage.removeItem('operationType')
-    signOut({ callbackUrl: '/login' })
+    try {
+      sessionStorage.setItem('logout_pending', '1')
+    } catch (_) {}
+    signOut({ redirect: false }).then(() => {
+      window.location.replace('https://aplicaciones.azaleia.com.pe/?logout=1')
+    })
   }
 
   const formatDate = (dateString: string | null) => {
@@ -559,7 +576,9 @@ export default function GastosReparablesPage() {
   return (
     <div className={`min-h-screen relative ${theme.bg}`}>
       {/* Header - Igual que page.tsx */}
-      <header className={`${theme.header} backdrop-blur-lg border-b ${theme.headerBorder} sticky top-0 z-40 shadow-sm relative header-animated`}>
+      <header
+        className={`${theme.header} backdrop-blur-lg border-b ${theme.headerBorder} sticky top-0 z-40 shadow-sm relative header-animated`}
+      >
         <div className="max-w-7xl mx-auto px-3 md:px-4 py-2 md:py-4">
           <div className="flex items-center justify-between">
             {/* Logo y Hamburguesa */}
@@ -582,13 +601,22 @@ export default function GastosReparablesPage() {
               </button>
 
               {/* Logo */}
-              <div className={`w-8 h-8 md:w-10 md:h-10 bg-gradient-to-br ${theme.accent} rounded-lg md:rounded-xl flex items-center justify-center shadow-lg logo-icon hover:shadow-xl hover:scale-110 transition-all duration-300 cursor-pointer`}>
+              <div
+                className={`w-8 h-8 md:w-10 md:h-10 bg-gradient-to-br ${theme.accent} rounded-lg md:rounded-xl flex items-center justify-center shadow-lg logo-icon hover:shadow-xl hover:scale-110 transition-all duration-300 cursor-pointer`}
+              >
                 <svg className="w-5 h-5 md:w-6 md:h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                  />
                 </svg>
               </div>
               <div className="logo-text">
-                <h1 className={`text-sm md:text-lg font-bold bg-gradient-to-r ${theme.accent} bg-clip-text text-transparent`}>
+                <h1
+                  className={`text-sm md:text-lg font-bold bg-gradient-to-r ${theme.accent} bg-clip-text text-transparent`}
+                >
                   Azaleia Invoice
                 </h1>
                 <p className={`text-xs ${theme.textMuted} hidden md:block`}>{session.user.organizationName}</p>
@@ -622,9 +650,14 @@ export default function GastosReparablesPage() {
                 title="Mis Planillas"
               >
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                  />
                 </svg>
-                {(userPlanillasCount.aprobadas + userPlanillasCount.rechazadas) > 0 && (
+                {userPlanillasCount.aprobadas + userPlanillasCount.rechazadas > 0 && (
                   <span className="absolute -top-1 -right-1 bg-purple-500 text-white text-xs font-bold rounded-full min-w-[20px] h-5 px-1 flex items-center justify-center shadow-lg">
                     {userPlanillasCount.aprobadas + userPlanillasCount.rechazadas}
                   </span>
@@ -638,9 +671,13 @@ export default function GastosReparablesPage() {
                   onChange={(e) => setSedeFilter(e.target.value)}
                   className="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white text-gray-900 focus:ring-2 focus:ring-purple-500 focus:border-purple-500 nav-btn"
                 >
-                  <option value="all" className="text-gray-900">Todas las sedes</option>
-                  {sedes.map(sede => (
-                    <option key={sede.id} value={sede.codigo} className="text-gray-900">{sede.nombre}</option>
+                  <option value="all" className="text-gray-900">
+                    Todas las sedes
+                  </option>
+                  {sedes.map((sede) => (
+                    <option key={sede.id} value={sede.codigo} className="text-gray-900">
+                      {sede.nombre}
+                    </option>
                   ))}
                 </select>
               )}
@@ -653,8 +690,18 @@ export default function GastosReparablesPage() {
                   title="Configuracion"
                 >
                   <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"
+                    />
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
+                    />
                   </svg>
                 </button>
               )}
@@ -671,7 +718,12 @@ export default function GastosReparablesPage() {
                 title="Cerrar sesion"
               >
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
+                  />
                 </svg>
               </button>
             </div>
@@ -682,20 +734,18 @@ export default function GastosReparablesPage() {
       {/* Menu Lateral Movil */}
       {mobileMenuOpen && (
         <>
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.3 }}
+          <div
+            ref={(el) => {
+              if (el) gsap.fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.3, ease: 'power2.out' })
+            }}
             className="fixed inset-0 bg-black/50 z-40 md:hidden"
             onClick={() => setMobileMenuOpen(false)}
           />
 
-          <motion.div
-            initial={{ x: '-100%' }}
-            animate={{ x: 0 }}
-            exit={{ x: '-100%' }}
-            transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+          <div
+            ref={(el) => {
+              if (el) gsap.fromTo(el, { x: '-100%' }, { x: 0, duration: 0.5, ease: 'back.out(1.4)' })
+            }}
             className="fixed left-0 top-0 h-auto max-h-[90vh] w-72 bg-white/95 backdrop-blur-xl z-50 md:hidden shadow-2xl rounded-r-3xl overflow-hidden border-r border-gray-200/50"
           >
             {/* Header del menu */}
@@ -731,7 +781,12 @@ export default function GastosReparablesPage() {
               >
                 <div className="w-10 h-10 bg-purple-100 rounded-xl flex items-center justify-center group-hover:bg-purple-200 transition-colors">
                   <svg className="w-5 h-5 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                    />
                   </svg>
                 </div>
                 <span className="font-medium text-gray-700">Mis Planillas</span>
@@ -746,7 +801,12 @@ export default function GastosReparablesPage() {
               >
                 <div className="w-10 h-10 bg-gray-100 rounded-xl flex items-center justify-center group-hover:bg-gray-200 transition-colors">
                   <svg className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"
+                    />
                   </svg>
                 </div>
                 <span className="font-medium text-gray-700">Cambiar Operacion</span>
@@ -762,8 +822,18 @@ export default function GastosReparablesPage() {
                 >
                   <div className="w-10 h-10 bg-gray-100 rounded-xl flex items-center justify-center group-hover:bg-gray-200 transition-colors">
                     <svg className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"
+                      />
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
+                      />
                     </svg>
                   </div>
                   <span className="font-medium text-gray-700">Configuracion</span>
@@ -783,13 +853,18 @@ export default function GastosReparablesPage() {
               >
                 <div className="w-10 h-10 bg-red-100 rounded-xl flex items-center justify-center group-hover:bg-red-200 transition-colors">
                   <svg className="w-5 h-5 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
+                    />
                   </svg>
                 </div>
                 <span className="font-medium text-red-600">Cerrar Sesion</span>
               </button>
             </div>
-          </motion.div>
+          </div>
         </>
       )}
 
@@ -799,7 +874,12 @@ export default function GastosReparablesPage() {
         <div className="flex items-center gap-4 mb-3 px-1 text-sm">
           <span className="flex items-center gap-1.5 text-yellow-700 font-semibold">
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
+              />
             </svg>
             {userPlanillasCount.pendientes}
           </span>
@@ -820,8 +900,18 @@ export default function GastosReparablesPage() {
         {/* Titulo seccion */}
         <div className="flex items-center justify-between mb-3 gap-2">
           <h2 className="text-sm md:text-lg font-bold text-gray-900 flex items-center gap-1.5 min-w-0">
-            <svg className="w-4 h-4 md:w-5 md:h-5 text-purple-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            <svg
+              className="w-4 h-4 md:w-5 md:h-5 text-purple-600 flex-shrink-0"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+              />
             </svg>
             <span className="truncate">Planillas de Gastos Reparables</span>
             <span className="text-xs md:text-sm text-gray-500 flex-shrink-0">({planillas.length})</span>
@@ -846,16 +936,13 @@ export default function GastosReparablesPage() {
 
         {/* Barra de acciones en bloque */}
         {selectedIds.size > 0 && (
-          <div className="mb-4 p-3 bg-gradient-to-r from-purple-600 to-indigo-600 rounded-xl shadow-lg flex items-center justify-between gap-3 flex-wrap">
+          <div className="mb-4 p-3 bg-gradient-to-r from-purple-600 to-indigo-600 rounded-xl shadow-lg flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3">
             <div className="flex items-center gap-2 text-white">
               <span className="bg-white/20 px-3 py-1 rounded-full font-bold text-sm">
                 {selectedIds.size} seleccionado(s)
               </span>
-              <button
-                onClick={clearSelection}
-                className="text-white/80 hover:text-white text-sm underline"
-              >
-                Limpiar selección
+              <button onClick={clearSelection} className="text-white/80 hover:text-white text-sm underline">
+                Limpiar
               </button>
             </div>
 
@@ -867,7 +954,12 @@ export default function GastosReparablesPage() {
                 className="px-4 py-2 bg-white text-purple-700 rounded-lg font-semibold text-sm hover:bg-purple-50 transition-colors flex items-center gap-2 disabled:opacity-50"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
+                  />
                 </svg>
                 Asignar
               </button>
@@ -880,12 +972,28 @@ export default function GastosReparablesPage() {
               >
                 {bulkProcessing ? (
                   <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    <circle
+                      className="opacity-25"
+                      cx="12"
+                      cy="12"
+                      r="10"
+                      stroke="currentColor"
+                      strokeWidth="4"
+                    ></circle>
+                    <path
+                      className="opacity-75"
+                      fill="currentColor"
+                      d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                    ></path>
                   </svg>
                 ) : (
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                    />
                   </svg>
                 )}
                 Eliminar
@@ -902,7 +1010,7 @@ export default function GastosReparablesPage() {
               className={`${theme.card} backdrop-blur-sm rounded-2xl overflow-hidden border ${theme.cardBorder} shadow-sm relative cursor-pointer hover:shadow-lg transition-all duration-300 ${selectedIds.has(planilla.id) ? 'ring-2 ring-purple-500 ring-offset-2' : ''}`}
               onClick={async () => {
                 try {
-                  const response = await fetch(`/api/gastos-reparables/${planilla.id}`)
+                  const response = await fetch(apiUrl(`/api/gastos-reparables/${planilla.id}`))
                   const data = await response.json()
                   if (data.success) {
                     setSelectedPlanilla(data.planilla)
@@ -916,11 +1024,10 @@ export default function GastosReparablesPage() {
               {/* Imagen o icono */}
               <div className="relative h-48 bg-gradient-to-br from-purple-100 to-indigo-200 flex items-center justify-center">
                 {/* Checkbox de selección */}
-                <div
-                  className="absolute top-3 left-3 z-10"
-                  onClick={(e) => toggleSelect(planilla.id, e)}
-                >
-                  <div className={`w-6 h-6 rounded-md border-2 flex items-center justify-center transition-all cursor-pointer ${selectedIds.has(planilla.id) ? 'bg-purple-600 border-purple-600' : 'bg-white/90 border-gray-300 hover:border-purple-400'}`}>
+                <div className="absolute top-3 left-3 z-10" onClick={(e) => toggleSelect(planilla.id, e)}>
+                  <div
+                    className={`w-6 h-6 rounded-md border-2 flex items-center justify-center transition-all cursor-pointer ${selectedIds.has(planilla.id) ? 'bg-purple-600 border-purple-600' : 'bg-white/90 border-gray-300 hover:border-purple-400'}`}
+                  >
                     {selectedIds.has(planilla.id) && (
                       <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
@@ -931,7 +1038,7 @@ export default function GastosReparablesPage() {
 
                 {planilla.imageUrl ? (
                   <img
-                    src={planilla.imageUrl}
+                    src={assetUrl(planilla.imageUrl)}
                     alt="Comprobante"
                     className="w-full h-full object-cover"
                     loading="lazy"
@@ -939,7 +1046,12 @@ export default function GastosReparablesPage() {
                 ) : (
                   <div className="flex flex-col items-center justify-center text-purple-400">
                     <svg className="w-20 h-20 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                      />
                     </svg>
                     <p className="text-sm font-semibold">Gasto Reparable</p>
                   </div>
@@ -952,28 +1064,40 @@ export default function GastosReparablesPage() {
                       planilla.estadoAprobacion === 'APROBADA'
                         ? 'bg-green-500/90 text-white'
                         : planilla.estadoAprobacion === 'RECHAZADA'
-                        ? 'bg-red-500/90 text-white'
-                        : 'bg-yellow-500/90 text-white animate-pulse'
+                          ? 'bg-red-500/90 text-white'
+                          : 'bg-yellow-500/90 text-white animate-pulse'
                     }`}
                   >
                     {planilla.estadoAprobacion === 'APROBADA' ? (
                       <>
                         <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-                          <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                          <path
+                            fillRule="evenodd"
+                            d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
+                            clipRule="evenodd"
+                          />
                         </svg>
                         Aprobado
                       </>
                     ) : planilla.estadoAprobacion === 'RECHAZADA' ? (
                       <>
                         <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-                          <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
+                          <path
+                            fillRule="evenodd"
+                            d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z"
+                            clipRule="evenodd"
+                          />
                         </svg>
                         Rechazado
                       </>
                     ) : (
                       <>
                         <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-                          <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z" clipRule="evenodd" />
+                          <path
+                            fillRule="evenodd"
+                            d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z"
+                            clipRule="evenodd"
+                          />
                         </svg>
                         En espera
                       </>
@@ -984,18 +1108,16 @@ export default function GastosReparablesPage() {
                   {planilla.estadoAprobacion === 'APROBADA' && (
                     <span
                       className={`text-xs font-bold px-2 py-1 rounded-full backdrop-blur-sm shadow ${
-                        (planilla.nroRendicion || planilla.nroCajaChica)
+                        planilla.nroRendicion || planilla.nroCajaChica
                           ? 'bg-indigo-500/90 text-white'
                           : 'bg-orange-500/90 text-white'
                       }`}
                     >
-                      {(planilla.nroRendicion || planilla.nroCajaChica) ? (
-                        planilla.tipoOperacion === 'CAJA_CHICA'
+                      {planilla.nroRendicion || planilla.nroCajaChica
+                        ? planilla.tipoOperacion === 'CAJA_CHICA'
                           ? `CC #${planilla.nroCajaChica}`
                           : `R #${planilla.nroRendicion}`
-                      ) : (
-                        'Sin asignar'
-                      )}
+                        : 'Sin asignar'}
                     </span>
                   )}
                 </div>
@@ -1011,15 +1133,9 @@ export default function GastosReparablesPage() {
                     </span>
                   )}
                 </div>
-                <h3 className={`font-bold ${theme.text} text-base mb-1 truncate`}>
-                  {planilla.nombresApellidos}
-                </h3>
-                <p className={`text-xs ${theme.textMuted} mb-1`}>
-                  {planilla.cargo || 'Sin cargo'}
-                </p>
-                <p className={`text-xs ${theme.textMuted} mb-2`}>
-                  DNI: {planilla.dni}
-                </p>
+                <h3 className={`font-bold ${theme.text} text-base mb-1 truncate`}>{planilla.nombresApellidos}</h3>
+                <p className={`text-xs ${theme.textMuted} mb-1`}>{planilla.cargo || 'Sin cargo'}</p>
+                <p className={`text-xs ${theme.textMuted} mb-2`}>DNI: {planilla.dni}</p>
                 {/* Usuario que subió */}
                 <p className={`text-xs ${theme.textMuted} mb-3 truncate flex items-center gap-1`}>
                   <User className="w-3 h-3" />
@@ -1027,15 +1143,15 @@ export default function GastosReparablesPage() {
                 </p>
                 <div className="flex items-center justify-between">
                   <span className={`text-xs ${theme.textMuted}`}>
-                    {planilla.fechaEmision ? new Date(planilla.fechaEmision).toLocaleDateString('es-PE', {
-                      day: '2-digit',
-                      month: 'short',
-                      year: 'numeric'
-                    }) : 'Sin fecha'}
+                    {planilla.fechaEmision
+                      ? new Date(planilla.fechaEmision).toLocaleDateString('es-PE', {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                        })
+                      : 'Sin fecha'}
                   </span>
-                  <span className="font-bold text-purple-600">
-                    S/ {planilla.totalGeneral.toFixed(2)}
-                  </span>
+                  <span className="font-bold text-purple-600">S/ {Number(planilla.totalGeneral).toFixed(2)}</span>
                 </div>
               </div>
             </div>
@@ -1045,7 +1161,12 @@ export default function GastosReparablesPage() {
             <div className="col-span-full text-center py-12">
               <div className="w-20 h-20 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
                 <svg className="w-10 h-10 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                  />
                 </svg>
               </div>
               <p className="text-gray-600 font-medium">No hay planillas de gastos reparables</p>
@@ -1063,7 +1184,12 @@ export default function GastosReparablesPage() {
             className="flex-1 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white py-3 md:py-4 rounded-xl md:rounded-2xl text-sm md:text-base font-semibold shadow-2xl flex items-center justify-center gap-1 md:gap-2 transform hover:scale-[1.02] active:scale-[0.98] transition-all"
           >
             <svg className="w-5 h-5 md:w-6 md:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0" />
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"
+              />
             </svg>
             <span className="hidden sm:inline">Nueva Planilla</span>
           </button>
@@ -1072,14 +1198,16 @@ export default function GastosReparablesPage() {
 
       {/* Modal Formulario - usando el componente GastoReparableForm igual que MovilidadForm */}
       {showForm && (
-        <Suspense fallback={
-          <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center">
-            <div className="bg-white rounded-2xl p-8">
-              <div className="animate-spin h-12 w-12 border-4 border-purple-600 border-t-transparent rounded-full mx-auto"></div>
-              <p className="text-gray-600 mt-4">Cargando formulario...</p>
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center">
+              <div className="bg-white rounded-2xl p-8">
+                <div className="animate-spin h-12 w-12 border-4 border-purple-600 border-t-transparent rounded-full mx-auto"></div>
+                <p className="text-gray-600 mt-4">Cargando formulario...</p>
+              </div>
             </div>
-          </div>
-        }>
+          }
+        >
           <GastoReparableForm
             onCancel={() => setShowForm(false)}
             onSuccess={() => {
@@ -1110,8 +1238,18 @@ export default function GastosReparablesPage() {
               <div className="space-y-3">
                 {!planillas || planillas.length === 0 ? (
                   <div className="text-center py-8">
-                    <svg className="w-16 h-16 text-gray-300 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    <svg
+                      className="w-16 h-16 text-gray-300 mx-auto mb-4"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                      />
                     </svg>
                     <p className="text-gray-500 font-medium">No tienes planillas registradas</p>
                     <p className="text-gray-400 text-sm mt-2">Crea tu primera planilla de gasto reparable</p>
@@ -1124,81 +1262,108 @@ export default function GastosReparablesPage() {
                         planilla.estadoAprobacion === 'PENDIENTE_APROBACION'
                           ? 'bg-yellow-50 border-yellow-200'
                           : planilla.estadoAprobacion === 'APROBADA'
-                          ? 'bg-green-50 border-green-200'
-                          : 'bg-red-50 border-red-200'
+                            ? 'bg-green-50 border-green-200'
+                            : 'bg-red-50 border-red-200'
                       }`}
                     >
                       <div className="flex items-start gap-3 mb-3">
-                        <div className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${
-                          planilla.estadoAprobacion === 'PENDIENTE_APROBACION'
-                            ? 'bg-yellow-500'
-                            : planilla.estadoAprobacion === 'APROBADA'
-                            ? 'bg-green-500'
-                            : 'bg-red-500'
-                        }`}>
+                        <div
+                          className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${
+                            planilla.estadoAprobacion === 'PENDIENTE_APROBACION'
+                              ? 'bg-yellow-500'
+                              : planilla.estadoAprobacion === 'APROBADA'
+                                ? 'bg-green-500'
+                                : 'bg-red-500'
+                          }`}
+                        >
                           <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             {planilla.estadoAprobacion === 'PENDIENTE_APROBACION' ? (
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                              <path
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                strokeWidth={2}
+                                d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
+                              />
                             ) : planilla.estadoAprobacion === 'APROBADA' ? (
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                              <path
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                strokeWidth={2}
+                                d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
+                              />
                             ) : (
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                              <path
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                strokeWidth={2}
+                                d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"
+                              />
                             )}
                           </svg>
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className={`font-bold text-sm ${
-                            planilla.estadoAprobacion === 'PENDIENTE_APROBACION'
-                              ? 'text-yellow-900'
-                              : planilla.estadoAprobacion === 'APROBADA'
-                              ? 'text-green-900'
-                              : 'text-red-900'
-                          }`}>
+                          <p
+                            className={`font-bold text-sm ${
+                              planilla.estadoAprobacion === 'PENDIENTE_APROBACION'
+                                ? 'text-yellow-900'
+                                : planilla.estadoAprobacion === 'APROBADA'
+                                  ? 'text-green-900'
+                                  : 'text-red-900'
+                            }`}
+                          >
                             N° {planilla.nroPlanilla} - {planilla.nombresApellidos}
                           </p>
-                          <p className={`text-xs ${
-                            planilla.estadoAprobacion === 'PENDIENTE_APROBACION'
-                              ? 'text-yellow-700'
-                              : planilla.estadoAprobacion === 'APROBADA'
-                              ? 'text-green-700'
-                              : 'text-red-700'
-                          }`}>
+                          <p
+                            className={`text-xs ${
+                              planilla.estadoAprobacion === 'PENDIENTE_APROBACION'
+                                ? 'text-yellow-700'
+                                : planilla.estadoAprobacion === 'APROBADA'
+                                  ? 'text-green-700'
+                                  : 'text-red-700'
+                            }`}
+                          >
                             {formatDate(planilla.fechaEmision)}
                           </p>
                         </div>
                         <div className="text-right">
-                          <p className={`font-bold text-sm ${
-                            planilla.estadoAprobacion === 'PENDIENTE_APROBACION'
-                              ? 'text-yellow-900'
-                              : planilla.estadoAprobacion === 'APROBADA'
-                              ? 'text-green-900'
-                              : 'text-red-900'
-                          }`}>
-                            S/ {planilla.totalGeneral.toFixed(2)}
+                          <p
+                            className={`font-bold text-sm ${
+                              planilla.estadoAprobacion === 'PENDIENTE_APROBACION'
+                                ? 'text-yellow-900'
+                                : planilla.estadoAprobacion === 'APROBADA'
+                                  ? 'text-green-900'
+                                  : 'text-red-900'
+                            }`}
+                          >
+                            S/ {Number(planilla.totalGeneral).toFixed(2)}
                           </p>
                         </div>
                       </div>
 
-                      <div className={`text-xs px-3 py-1.5 rounded-lg font-medium inline-block ${
-                        planilla.estadoAprobacion === 'PENDIENTE_APROBACION'
-                          ? 'bg-yellow-100 text-yellow-800'
-                          : planilla.estadoAprobacion === 'APROBADA'
-                          ? 'bg-green-100 text-green-800'
-                          : 'bg-red-100 text-red-800'
-                      }`}>
+                      <div
+                        className={`text-xs px-3 py-1.5 rounded-lg font-medium inline-block ${
+                          planilla.estadoAprobacion === 'PENDIENTE_APROBACION'
+                            ? 'bg-yellow-100 text-yellow-800'
+                            : planilla.estadoAprobacion === 'APROBADA'
+                              ? 'bg-green-100 text-green-800'
+                              : 'bg-red-100 text-red-800'
+                        }`}
+                      >
                         {planilla.estadoAprobacion === 'PENDIENTE_APROBACION'
                           ? 'Pendiente de aprobacion'
                           : planilla.estadoAprobacion === 'APROBADA'
-                          ? `Aprobada${planilla.aprobadoPor?.name ? ` por ${planilla.aprobadoPor.name}` : ''}`
-                          : 'Rechazada'}
+                            ? `Aprobada${planilla.aprobadoPor?.name ? ` por ${planilla.aprobadoPor.name}` : ''}`
+                            : 'Rechazada'}
                       </div>
 
                       {planilla.comentariosAprobacion && (
-                        <div className={`mt-3 p-2 rounded-lg text-xs ${
-                          planilla.estadoAprobacion === 'APROBADA'
-                            ? 'bg-green-100/50 text-green-800'
-                            : 'bg-red-100/50 text-red-800'
-                        }`}>
+                        <div
+                          className={`mt-3 p-2 rounded-lg text-xs ${
+                            planilla.estadoAprobacion === 'APROBADA'
+                              ? 'bg-green-100/50 text-green-800'
+                              : 'bg-red-100/50 text-red-800'
+                          }`}
+                        >
                           <p className="font-semibold mb-1">Comentarios:</p>
                           <p>{planilla.comentariosAprobacion}</p>
                         </div>
@@ -1279,7 +1444,9 @@ export default function GastosReparablesPage() {
 
               {/* Info adicional */}
               <div className="bg-blue-50 rounded-xl p-4 mb-4 border border-blue-200">
-                <h4 className="text-sm font-bold text-blue-700 mb-3 uppercase tracking-wide">Información de la Planilla</h4>
+                <h4 className="text-sm font-bold text-blue-700 mb-3 uppercase tracking-wide">
+                  Información de la Planilla
+                </h4>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
                   <div>
                     <p className="text-blue-600 text-xs">Creado por</p>
@@ -1296,7 +1463,9 @@ export default function GastosReparablesPage() {
                   </div>
                   <div>
                     <p className="text-blue-600 text-xs">Total Gastos</p>
-                    <p className="font-bold text-purple-700 text-lg">S/ {selectedPlanilla.totalGeneral.toFixed(2)}</p>
+                    <p className="font-bold text-purple-700 text-lg">
+                      S/ {Number(selectedPlanilla.totalGeneral).toFixed(2)}
+                    </p>
                   </div>
                 </div>
               </div>
@@ -1316,44 +1485,54 @@ export default function GastosReparablesPage() {
                   <tbody className="divide-y divide-gray-200 bg-white">
                     {selectedPlanilla.gastos.map((gasto: GastoItem, idx: number) => (
                       <tr key={idx} className="hover:bg-gray-50">
-                        <td className="px-3 py-2 text-sm text-gray-900">{gasto.fechaGasto ? formatDate(gasto.fechaGasto) : '-'}</td>
+                        <td className="px-3 py-2 text-sm text-gray-900">
+                          {gasto.fechaGasto ? formatDate(gasto.fechaGasto) : '-'}
+                        </td>
                         <td className="px-3 py-2 text-sm text-gray-900">{gasto.tipoDoc || '-'}</td>
                         <td className="px-3 py-2 text-sm text-gray-900 font-medium">{gasto.concepto || '-'}</td>
                         <td className="px-3 py-2 text-sm text-gray-900">{gasto.tipoGasto || '-'}</td>
-                        <td className="px-3 py-2 text-sm text-right font-semibold text-gray-900">S/ {gasto.importe.toFixed(2)}</td>
+                        <td className="px-3 py-2 text-sm text-right font-semibold text-gray-900">
+                          S/ {Number(gasto.importe).toFixed(2)}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                   <tfoot>
                     <tr className="bg-purple-700 text-white font-bold">
-                      <td colSpan={4} className="px-3 py-2 text-right">Total:</td>
-                      <td className="px-3 py-2 text-right">S/ {selectedPlanilla.totalGeneral.toFixed(2)}</td>
+                      <td colSpan={4} className="px-3 py-2 text-right">
+                        Total:
+                      </td>
+                      <td className="px-3 py-2 text-right">S/ {Number(selectedPlanilla.totalGeneral).toFixed(2)}</td>
                     </tr>
                   </tfoot>
                 </table>
               </div>
 
               {/* Estado de aprobacion */}
-              <div className={`rounded-xl p-4 ${
-                selectedPlanilla.estadoAprobacion === 'APROBADA'
-                  ? 'bg-green-50 border border-green-200'
-                  : selectedPlanilla.estadoAprobacion === 'RECHAZADA'
-                  ? 'bg-red-50 border border-red-200'
-                  : 'bg-yellow-50 border border-yellow-200'
-              }`}>
+              <div
+                className={`rounded-xl p-4 ${
+                  selectedPlanilla.estadoAprobacion === 'APROBADA'
+                    ? 'bg-green-50 border border-green-200'
+                    : selectedPlanilla.estadoAprobacion === 'RECHAZADA'
+                      ? 'bg-red-50 border border-red-200'
+                      : 'bg-yellow-50 border border-yellow-200'
+                }`}
+              >
                 <div className="flex items-center gap-2 mb-2">
-                  <span className={`font-bold ${
-                    selectedPlanilla.estadoAprobacion === 'APROBADA'
-                      ? 'text-green-800'
-                      : selectedPlanilla.estadoAprobacion === 'RECHAZADA'
-                      ? 'text-red-800'
-                      : 'text-yellow-800'
-                  }`}>
+                  <span
+                    className={`font-bold ${
+                      selectedPlanilla.estadoAprobacion === 'APROBADA'
+                        ? 'text-green-800'
+                        : selectedPlanilla.estadoAprobacion === 'RECHAZADA'
+                          ? 'text-red-800'
+                          : 'text-yellow-800'
+                    }`}
+                  >
                     {selectedPlanilla.estadoAprobacion === 'APROBADA'
                       ? 'Aprobada'
                       : selectedPlanilla.estadoAprobacion === 'RECHAZADA'
-                      ? 'Rechazada'
-                      : 'Pendiente de Aprobacion'}
+                        ? 'Rechazada'
+                        : 'Pendiente de Aprobacion'}
                   </span>
                 </div>
                 {selectedPlanilla.aprobadoPor && (
@@ -1371,13 +1550,18 @@ export default function GastosReparablesPage() {
                 <div className="mt-4 rounded-xl p-4 bg-indigo-50 border border-indigo-200">
                   <h4 className="font-bold text-indigo-800 mb-3 flex items-center gap-2">
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
+                      />
                     </svg>
                     Asignación a Caja Chica / Rendición
                   </h4>
 
                   {/* Si ya está asignada, mostrar la asignación */}
-                  {(selectedPlanilla.nroRendicion || selectedPlanilla.nroCajaChica) ? (
+                  {selectedPlanilla.nroRendicion || selectedPlanilla.nroCajaChica ? (
                     <div className="bg-white rounded-lg p-3 border border-indigo-100">
                       <p className="text-sm text-gray-700">
                         <span className="font-semibold">Asignada a:</span>{' '}
@@ -1422,7 +1606,9 @@ export default function GastosReparablesPage() {
                           onChange={(e) => setNumeroAsignacion(e.target.value)}
                           className="flex-1 px-3 py-2 border border-indigo-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm text-gray-900 bg-white font-semibold"
                         >
-                          <option value="">Seleccionar {tipoAsignacion === 'CAJA_CHICA' ? 'Caja Chica' : 'Rendición'}...</option>
+                          <option value="">
+                            Seleccionar {tipoAsignacion === 'CAJA_CHICA' ? 'Caja Chica' : 'Rendición'}...
+                          </option>
                           {(tipoAsignacion === 'CAJA_CHICA' ? cajasChicas : rendiciones).map((r) => (
                             <option key={r.NroRend} value={r.NroRend.toString()}>
                               #{r.NroRend} - {r.CodUserAsg} ({r.CodLocal || 'Sin local'})
@@ -1436,8 +1622,19 @@ export default function GastosReparablesPage() {
                         >
                           {asignando ? (
                             <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
-                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                              <circle
+                                className="opacity-25"
+                                cx="12"
+                                cy="12"
+                                r="10"
+                                stroke="currentColor"
+                                strokeWidth="4"
+                              ></circle>
+                              <path
+                                className="opacity-75"
+                                fill="currentColor"
+                                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                              ></path>
                             </svg>
                           ) : (
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1462,11 +1659,16 @@ export default function GastosReparablesPage() {
             <div className="p-4 border-t border-gray-200 flex gap-2 justify-end">
               {selectedPlanilla.estadoAprobacion === 'APROBADA' && (
                 <button
-                  onClick={() => window.open(`/gastos-reparables/${selectedPlanilla.id}/print`, '_blank')}
+                  onClick={() => window.open(apiUrl(`/gastos-reparables/${selectedPlanilla.id}/print`), '_blank')}
                   className="px-4 py-2 bg-purple-600 text-white rounded-lg font-semibold hover:bg-purple-700 transition-colors flex items-center gap-2"
                 >
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"
+                    />
                   </svg>
                   Imprimir
                 </button>
@@ -1530,19 +1732,17 @@ export default function GastosReparablesPage() {
       {/* Modal Asignación en Bloque */}
       {showBulkAssignModal && (
         <div
-          className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+          className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center sm:p-4 overflow-y-auto"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               setShowBulkAssignModal(false)
             }
           }}
         >
-          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
+          <div className="bg-white rounded-t-2xl sm:rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
             <div className="bg-gradient-to-r from-purple-600 to-indigo-600 text-white p-6">
               <h3 className="font-bold text-xl">Asignar en Bloque</h3>
-              <p className="text-white/80 text-sm mt-1">
-                {selectedIds.size} planilla(s) seleccionada(s)
-              </p>
+              <p className="text-white/80 text-sm mt-1">{selectedIds.size} planilla(s) seleccionada(s)</p>
             </div>
 
             <div className="p-6 space-y-4">
@@ -1621,8 +1821,19 @@ export default function GastosReparablesPage() {
                 {bulkProcessing ? (
                   <>
                     <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                      <circle
+                        className="opacity-25"
+                        cx="12"
+                        cy="12"
+                        r="10"
+                        stroke="currentColor"
+                        strokeWidth="4"
+                      ></circle>
+                      <path
+                        className="opacity-75"
+                        fill="currentColor"
+                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                      ></path>
                     </svg>
                     Procesando...
                   </>

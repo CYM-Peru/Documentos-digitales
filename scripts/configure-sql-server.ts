@@ -13,7 +13,7 @@ async function configureSqlServer() {
   console.log('🔧 Configurando SQL Server para organización...\n')
 
   // ════════════════════════════════════════════════════════════
-  // 📝 CONFIGURA TUS CREDENCIALES AQUÍ
+  // CONFIGURA TUS CREDENCIALES AQUÍ
   // ════════════════════════════════════════════════════════════
   const config = {
     organizationSlug: 'azaleia', // Slug de tu organización

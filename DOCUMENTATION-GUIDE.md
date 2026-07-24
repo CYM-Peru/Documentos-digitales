@@ -1,11 +1,11 @@
-# 📖 Guía para Completar la Documentación
+# Guía para Completar la Documentación
 
-## 🎯 Objetivo
+## Objetivo
 Documentar completamente el sistema Azaleia Invoice & Movilidad de forma exhaustiva y profesional.
 
 ---
 
-## 🚀 Pasos para Documentar (En Casa)
+## Pasos para Documentar (En Casa)
 
 ### Paso 1: Generar Información Automática (5 minutos)
 
@@ -23,14 +23,14 @@ scp -r root@147.93.10.141:/opt/invoice-system/docs-data ./docs-data-azaleia
 ```
 
 Esto generará:
-- ✅ Lista de tablas de base de datos
-- ✅ Schema completo de Prisma
-- ✅ Lista de variables de entorno
-- ✅ Todos los API endpoints
-- ✅ Estructura de carpetas
-- ✅ Dependencias del proyecto
+- Lista de tablas de base de datos
+- Schema completo de Prisma
+- Lista de variables de entorno
+- Todos los API endpoints
+- Estructura de carpetas
+- Dependencias del proyecto
 - Estado de servicios (Systemd, Docker)
-- ✅ Estadísticas de código
+- Estadísticas de código
 
 ---
 
@@ -218,11 +218,11 @@ Para cada flujo, crea un diagrama de texto:
 ```
 
 Crea flujos para:
-- ✅ Crear planilla de movilidad completo
-- ✅ Procesar factura con OCR
-- ✅ Asignar factura a rendición
-- ✅ Asignar factura a caja chica
-- ✅ Conectar WhatsApp (QR flow)
+- Crear planilla de movilidad completo
+- Procesar factura con OCR
+- Asignar factura a rendición
+- Asignar factura a caja chica
+- Conectar WhatsApp (QR flow)
 
 #### 2.4 Servicios e Integraciones (30 minutos)
 
@@ -346,11 +346,11 @@ docker logs evolution-api --tail 50
 Crea un README.md simple en la raíz:
 
 ```markdown
-# 🏢 Sistema Azaleia - Invoice & Movilidad
+# Sistema Azaleia - Invoice & Movilidad
 
 Sistema integral de gestión de documentos contables y gastos.
 
-## 🚀 Quick Start
+## Quick Start
 
 \`\`\`bash
 # Clonar repositorio (si aplica)
@@ -373,11 +373,11 @@ npm run build
 sudo systemctl start invoice-system
 \`\`\`
 
-## 📚 Documentación Completa
+## Documentación Completa
 
 Ver [DOCUMENTATION.md](./DOCUMENTATION.md) para documentación exhaustiva.
 
-## 🛠️ Stack Tecnológico
+## Stack Tecnológico
 
 - Next.js 14
 - PostgreSQL + Prisma
@@ -385,14 +385,14 @@ Ver [DOCUMENTATION.md](./DOCUMENTATION.md) para documentación exhaustiva.
 - Evolution API (WhatsApp)
 - TypeScript + TailwindCSS
 
-## 📞 Contacto
+## Contacto
 
 Christian Palomino - Azaleia Perú
 ```
 
 ---
 
-## ✅ Checklist Final
+## Checklist Final
 
 Antes de dar por terminada la documentación:
 
@@ -412,7 +412,7 @@ Antes de dar por terminada la documentación:
 
 ---
 
-## 📦 Archivos Finales
+## Archivos Finales
 
 Tu proyecto debe quedar así:
 
@@ -439,7 +439,7 @@ Tu proyecto debe quedar así:
 
 ---
 
-## 💡 Tips
+## Tips
 
 1. **Usa herramientas de IA** para ayudarte a generar documentación técnica
 2. **Sé específico** en ejemplos de código y respuestas JSON
@@ -450,7 +450,7 @@ Tu proyecto debe quedar así:
 
 ---
 
-## 🎯 Tiempo Estimado Total: 3-4 horas
+## Tiempo Estimado Total: 3-4 horas
 
 - Generación automática: 5 min
 - Secciones principales: 2-3 horas
@@ -459,6 +459,6 @@ Tu proyecto debe quedar así:
 
 ---
 
-**¡Buena suerte con la documentación! 📚✨**
+**¡Buena suerte con la documentación!**
 
 *Recuerda: Una buena documentación es el mejor regalo que puedes hacer a tu yo del futuro.*

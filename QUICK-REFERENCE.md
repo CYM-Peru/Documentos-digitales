@@ -80,11 +80,11 @@ docker inspect evolution-api
 ### Base de Datos
 ```bash
 # Conectar a PostgreSQL
-PGPASSWORD=azaleia_pg_2025_secure psql -h db.oifpvdrmibxqftnqxmsb.supabase.co -U whatsapp_user -d postgres
+PGPASSWORD=*** psql -h db.oifpvdrmibxqftnqxmsb.supabase.co -U whatsapp_user -d postgres
 
 # Aplicar cambios de schema
 cd /opt/invoice-system
-POSTGRES_PASSWORD=azaleia_pg_2025_secure npx prisma db push
+POSTGRES_PASSWORD=*** npx prisma db push
 
 # Generar Prisma Client
 npx prisma generate
@@ -235,10 +235,10 @@ docker restart evolution-api
 ### Base de datos no responde
 ```bash
 # Test conexion PostgreSQL
-PGPASSWORD=azaleia_pg_2025_secure psql -h db.oifpvdrmibxqftnqxmsb.supabase.co -U whatsapp_user -d postgres -c "SELECT NOW();"
+PGPASSWORD=*** psql -h db.oifpvdrmibxqftnqxmsb.supabase.co -U whatsapp_user -d postgres -c "SELECT NOW();"
 
 # Ver conexiones activas
-PGPASSWORD=azaleia_pg_2025_secure psql -h db.oifpvdrmibxqftnqxmsb.supabase.co -U whatsapp_user -d postgres -c "SELECT * FROM pg_stat_activity;"
+PGPASSWORD=*** psql -h db.oifpvdrmibxqftnqxmsb.supabase.co -U whatsapp_user -d postgres -c "SELECT * FROM pg_stat_activity;"
 ```
 
 ### Nginx problemas SSL
@@ -284,7 +284,7 @@ docker ps
 systemctl status nginx
 
 # PostgreSQL (remoto)
-PGPASSWORD=azaleia_pg_2025_secure psql -h db.oifpvdrmibxqftnqxmsb.supabase.co -U whatsapp_user -d postgres -c "\l"
+PGPASSWORD=*** psql -h db.oifpvdrmibxqftnqxmsb.supabase.co -U whatsapp_user -d postgres -c "\l"
 ```
 
 ---
@@ -295,7 +295,7 @@ PGPASSWORD=azaleia_pg_2025_secure psql -h db.oifpvdrmibxqftnqxmsb.supabase.co -U
 # Base de datos
 DATABASE_URL=postgresql://...
 POSTGRES_USER=whatsapp_user
-POSTGRES_PASSWORD=azaleia_pg_2025_secure
+POSTGRES_PASSWORD=***
 
 # NextAuth
 NEXTAUTH_SECRET=[valor secreto]
@@ -322,7 +322,7 @@ SQLSERVER_PASSWORD=[password]
 ### Backup Base de Datos
 ```bash
 # PostgreSQL
-PGPASSWORD=azaleia_pg_2025_secure pg_dump -h db.oifpvdrmibxqftnqxmsb.supabase.co -U whatsapp_user -d postgres -n invoice_system > backup_$(date +%Y%m%d).sql
+PGPASSWORD=*** pg_dump -h db.oifpvdrmibxqftnqxmsb.supabase.co -U whatsapp_user -d postgres -n invoice_system > backup_$(date +%Y%m%d).sql
 
 # Comprimir
 gzip backup_$(date +%Y%m%d).sql
@@ -342,7 +342,7 @@ tar -czf uploads-backup-$(date +%Y%m%d).tar.gz data/uploads/
 ### Restore
 ```bash
 # Base de datos
-PGPASSWORD=azaleia_pg_2025_secure psql -h db.oifpvdrmibxqftnqxmsb.supabase.co -U whatsapp_user -d postgres < backup_20251119.sql
+PGPASSWORD=*** psql -h db.oifpvdrmibxqftnqxmsb.supabase.co -U whatsapp_user -d postgres < backup_20251119.sql
 
 # Archivos
 cd /opt

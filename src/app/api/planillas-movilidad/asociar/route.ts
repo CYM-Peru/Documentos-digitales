@@ -4,6 +4,9 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { SqlServerService } from '@/services/sqlserver'
 import { decrypt } from '@/lib/encryption'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('api/planillas-movilidad/asociar')
 
 /**
  * POST /api/planillas-movilidad/asociar
@@ -21,27 +24,18 @@ export async function POST(request: NextRequest) {
     // Solo VERIFICADOR y SUPER_ADMIN pueden asociar
     const canAssociate = ['VERIFICADOR', 'SUPER_ADMIN'].includes(session.user.role)
     if (!canAssociate) {
-      return NextResponse.json(
-        { error: 'No tienes permisos para esta operación' },
-        { status: 403 }
-      )
+      return NextResponse.json({ error: 'No tienes permisos para esta operación' }, { status: 403 })
     }
 
     const body = await request.json()
     const { planillaIds, nroCajaChica, codLocal } = body
 
     if (!planillaIds || !Array.isArray(planillaIds) || planillaIds.length === 0) {
-      return NextResponse.json(
-        { error: 'Debes seleccionar al menos una planilla' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: 'Debes seleccionar al menos una planilla' }, { status: 400 })
     }
 
     if (!nroCajaChica) {
-      return NextResponse.json(
-        { error: 'Debes seleccionar una caja chica' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: 'Debes seleccionar una caja chica' }, { status: 400 })
     }
 
     // Obtener configuración de SQL Server
@@ -66,7 +60,7 @@ export async function POST(request: NextRequest) {
       },
     })
 
-    console.log(`📋 ${updateResult.count} planillas asociadas a Caja Chica #${nroCajaChica}`)
+    log.info(`${updateResult.count} planillas asociadas a Caja Chica #${nroCajaChica}`)
 
     // Obtener las planillas actualizadas para enviar a SQL Server
     const planillasActualizadas = await prisma.movilidadPlanilla.findMany({
@@ -91,7 +85,7 @@ export async function POST(request: NextRequest) {
     })
 
     // Enviar a SQL Server si está configurado
-    let sqlServerResults: { success: number; failed: number; errors: string[] } = {
+    const sqlServerResults: { success: number; failed: number; errors: string[] } = {
       success: 0,
       failed: 0,
       errors: [],
@@ -123,9 +117,9 @@ export async function POST(request: NextRequest) {
               cargo: planilla.cargo || undefined,
               dni: planilla.dni || undefined,
               centroCosto: planilla.centroCosto || undefined,
-              totalViaje: planilla.totalViaje,
-              totalDia: planilla.totalDia,
-              totalGeneral: planilla.totalGeneral,
+              totalViaje: Number(planilla.totalViaje),
+              totalDia: Number(planilla.totalDia),
+              totalGeneral: Number(planilla.totalGeneral),
               usuario: planilla.user.email || '',
               nroCajaChica: nroCajaChica,
               tipoOperacion: 'CAJA_CHICA' as const,
@@ -138,8 +132,8 @@ export async function POST(request: NextRequest) {
                 motivo: g.motivo || undefined,
                 origen: g.origen || undefined,
                 destino: g.destino || undefined,
-                montoViaje: g.montoViaje,
-                montoDia: g.montoDia,
+                montoViaje: Number(g.montoViaje),
+                montoDia: Number(g.montoDia),
               })),
             }
 
@@ -148,18 +142,18 @@ export async function POST(request: NextRequest) {
             await sqlService.insertMovilidadEnDocumentosIA(sqlData)
 
             sqlServerResults.success++
-            console.log(`✅ Planilla ${planilla.nroPlanilla} enviada a SQL Server`)
-          } catch (error: any) {
+            log.info(`Planilla ${planilla.nroPlanilla} enviada a SQL Server`)
+          } catch (error) {
             sqlServerResults.failed++
-            sqlServerResults.errors.push(`${planilla.nroPlanilla}: ${error.message}`)
-            console.error(`❌ Error enviando planilla ${planilla.nroPlanilla}:`, error.message)
+            sqlServerResults.errors.push(`${planilla.nroPlanilla}: Error al sincronizar con SQL Server`)
+            log.error(`Error enviando planilla ${planilla.nroPlanilla}`, error)
           }
         }
 
         await sqlService.close()
-      } catch (error: any) {
-        console.error('Error conectando a SQL Server:', error)
-        sqlServerResults.errors.push(`Error de conexión: ${error.message}`)
+      } catch (error) {
+        log.error('Error conectando a SQL Server', error)
+        sqlServerResults.errors.push(`Error al sincronizar con SQL Server`)
       }
     }
 
@@ -174,11 +168,8 @@ export async function POST(request: NextRequest) {
         errors: sqlServerResults.errors,
       },
     })
-  } catch (error: any) {
-    console.error('Error asociando planillas:', error)
-    return NextResponse.json(
-      { error: error.message || 'Failed to associate planillas' },
-      { status: 500 }
-    )
+  } catch (error) {
+    log.error('Error asociando planillas', error)
+    return NextResponse.json({ error: 'Error al asociar planillas' }, { status: 500 })
   }
 }

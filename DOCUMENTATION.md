@@ -1,4 +1,4 @@
-# 📚 Documentación Completa - Sistema Azaleia Invoice & Movilidad
+# Documentación Completa - Sistema Azaleia Invoice & Movilidad
 
 > **Última actualización:** 2025-11-19
 > **Versión del sistema:** 1.0.0
@@ -7,7 +7,7 @@
 
 ---
 
-## 📖 Índice
+## Índice
 
 1. [Visión General del Sistema](#1-visión-general-del-sistema)
 2. [Arquitectura Técnica](#2-arquitectura-técnica)
@@ -294,33 +294,33 @@ Sistema de notificaciones automáticas usando Evolution API.
 
 **1. Planilla Creada → Aprobadores**
 ```
-🚗 Nueva Planilla de Movilidad
+Nueva Planilla de Movilidad
 
-📋 Usuario: Christian Palomino
-💰 Monto Total: S/ 150.00
+Usuario: Christian Palomino
+Monto Total: S/ 150.00
 
-⏳ Pendiente de aprobación
+Pendiente de aprobación
 
-👉 Ingresa al sistema para revisar
+Ingresa al sistema para revisar
 ```
 
 **2. Planilla Aprobada → Usuario**
 ```
-✅ Planilla de Movilidad APROBADA
+Planilla de Movilidad APROBADA
 
-👤 Aprobada por: Juan Pérez
-💰 Monto: S/ 150.00
+Aprobada por: Juan Pérez
+Monto: S/ 150.00
 
-🎉 Tu planilla ha sido aprobada exitosamente
+Tu planilla ha sido aprobada exitosamente
 ```
 
 **3. Planilla Rechazada → Usuario**
 ```
-❌ Planilla de Movilidad RECHAZADA
+Planilla de Movilidad RECHAZADA
 
-👤 Rechazada por: Juan Pérez
-💰 Monto: S/ 150.00
-📝 Motivo: Falta sustento de algunos gastos
+Rechazada por: Juan Pérez
+Monto: S/ 150.00
+Motivo: Falta sustento de algunos gastos
 
 Por favor, revisa los detalles
 ```
@@ -510,7 +510,7 @@ Webhook para eventos de Evolution API
 ```bash
 # Base de Datos
 POSTGRES_USER=whatsapp_user
-POSTGRES_PASSWORD=azaleia_pg_2025_secure
+POSTGRES_PASSWORD=***
 DATABASE_URL=postgresql://...
 
 # NextAuth
@@ -619,10 +619,10 @@ docker-compose up -d
 #### Conectar WhatsApp
 1. Login como ADMIN
 2. Ir a Configuración (/admin)
-3. Click en tab "💬 WhatsApp"
+3. Click en tab "WhatsApp"
 4. Click "Generar Código QR"
 5. Escanear con WhatsApp → Dispositivos vinculados
-6. Esperar mensaje "✅ Conectado"
+6. Esperar mensaje "Conectado"
 7. Ingresar números de aprobadores (51999999999,51888888888)
 8. Activar toggle "Activar notificaciones WhatsApp"
 9. Seleccionar qué eventos notificar
@@ -630,24 +630,24 @@ docker-compose up -d
 
 ---
 
-## 📝 Notas para Completar
+## Notas para Completar
 
 Esta documentación está estructurada pero incompleta. Debes:
 
-1. ✅ Completar todos los [TODO]
-2. ✅ Agregar ejemplos de código real
-3. ✅ Incluir capturas de pantalla de UI
-4. ✅ Documentar todos los campos de base de datos
-5. ✅ Documentar todos los endpoints con ejemplos
-6. ✅ Crear diagramas de flujo visuales
-7. ✅ Incluir casos de uso reales
-8. ✅ Documentar troubleshooting común
-9. ✅ Agregar guías de mantenimiento
-10. ✅ Incluir información de respaldo y recuperación
+1. Completar todos los [TODO]
+2. Agregar ejemplos de código real
+3. Incluir capturas de pantalla de UI
+4. Documentar todos los campos de base de datos
+5. Documentar todos los endpoints con ejemplos
+6. Crear diagramas de flujo visuales
+7. Incluir casos de uso reales
+8. Documentar troubleshooting común
+9. Agregar guías de mantenimiento
+10. Incluir información de respaldo y recuperación
 
 ---
 
-## 🔗 Enlaces Útiles
+## Enlaces Útiles
 
 - **Sistema en Producción:** https://cockpit.azaleia.com.pe
 - **Documentación Next.js:** https://nextjs.org/docs

@@ -14,7 +14,13 @@ export default function SelectOperationPage() {
 
   const handleLogout = async () => {
     setLoggingOut(true)
-    await signOut({ callbackUrl: '/login' })
+    // Marcar logout intencional para que /login NO rebote al portal con ?app=cockpit
+    // si el useEffect de status='unauthenticated' gana la carrera contra el replace.
+    try {
+      sessionStorage.setItem('logout_pending', '1')
+    } catch (_) {}
+    await signOut({ redirect: false })
+    window.location.replace('https://aplicaciones.azaleia.com.pe/?logout=1')
   }
 
   useEffect(() => {
@@ -26,14 +32,14 @@ export default function SelectOperationPage() {
   // GSAP Animations - Entrada profesional con stagger
   useEffect(() => {
     if (status !== 'loading' && cardRefs.current.length > 0) {
-      const cards = cardRefs.current.filter(card => card !== null)
+      const cards = cardRefs.current.filter((card) => card !== null)
 
       // Limpiar estados previos
       gsap.set(cards, {
         opacity: 0,
         y: 60,
         rotateX: -15,
-        scale: 0.9
+        scale: 0.9,
       })
 
       // Animación de entrada escalonada profesional
@@ -45,10 +51,10 @@ export default function SelectOperationPage() {
         duration: 0.8,
         stagger: {
           each: 0.1,
-          ease: "power3.out"
+          ease: 'power3.out',
         },
-        ease: "power3.out",
-        delay: 0.2
+        ease: 'power3.out',
+        delay: 0.2,
       })
     }
   }, [status])
@@ -86,7 +92,7 @@ export default function SelectOperationPage() {
       rotateY: rotateY,
       rotateX: rotateX,
       duration: 0.6,
-      ease: "power2.out"
+      ease: 'power2.out',
     })
 
     // Efecto glow siguiendo el mouse
@@ -108,7 +114,7 @@ export default function SelectOperationPage() {
       rotateY: 0,
       rotateX: 0,
       duration: 0.8,
-      ease: "elastic.out(1, 0.5)"
+      ease: 'elastic.out(1, 0.5)',
     })
   }
 
@@ -161,36 +167,54 @@ export default function SelectOperationPage() {
     options.push(
       <button
         key="rendicion"
-        ref={el => { cardRefs.current[rendicionIndex] = el }}
+        ref={(el) => {
+          cardRefs.current[rendicionIndex] = el
+        }}
         onClick={() => handleSelectOperation('RENDICION')}
         onMouseMove={(e) => handleMouseMove(e, rendicionIndex)}
         onMouseLeave={() => handleMouseLeave(rendicionIndex)}
-        className="card-3d group relative bg-white rounded-2xl p-8 lg:p-10 shadow-lg border-2 border-transparent will-change-transform"
+        className="card-3d group relative bg-white rounded-2xl p-5 sm:p-8 lg:p-10 shadow-lg border-2 border-transparent will-change-transform"
         style={{
           perspective: '1000px',
-          transformStyle: 'preserve-3d'
+          transformStyle: 'preserve-3d',
         }}
       >
-        <div className="mb-6">
-          <div className="w-16 h-16 lg:w-20 lg:h-20 bg-gradient-to-br from-indigo-500 to-indigo-600 rounded-2xl flex items-center justify-center mb-4 group-hover:scale-110 transition-transform duration-300 shadow-lg">
-            <svg className="w-8 h-8 lg:w-10 lg:h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+        <div className="mb-4 sm:mb-6">
+          <div className="w-14 h-14 sm:w-16 sm:h-16 lg:w-20 lg:h-20 bg-gradient-to-br from-indigo-500 to-indigo-600 rounded-2xl flex items-center justify-center mb-3 sm:mb-4 group-hover:scale-110 transition-transform duration-300 shadow-lg">
+            <svg
+              className="w-7 h-7 sm:w-8 sm:h-8 lg:w-10 lg:h-10 text-white"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+              />
             </svg>
           </div>
-          <h2 className="text-2xl lg:text-3xl font-bold text-gray-900 mb-3">Rendición</h2>
-          <p className="text-base text-gray-600 mb-3">
-            Registra tus gastos y viáticos con comprobantes
-          </p>
+          <h2 className="text-xl sm:text-2xl lg:text-3xl font-bold text-gray-900 mb-2 sm:mb-3">Rendición</h2>
+          <p className="text-base text-gray-600 mb-3">Registra tus gastos y viáticos con comprobantes</p>
           <ul className="text-sm text-gray-500 space-y-1">
             <li className="flex items-center gap-2">
               <svg className="w-4 h-4 text-indigo-500" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                <path
+                  fillRule="evenodd"
+                  d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
+                  clipRule="evenodd"
+                />
               </svg>
               Facturas y boletas
             </li>
             <li className="flex items-center gap-2">
               <svg className="w-4 h-4 text-indigo-500" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                <path
+                  fillRule="evenodd"
+                  d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
+                  clipRule="evenodd"
+                />
               </svg>
               Viáticos y hospedaje
             </li>
@@ -216,36 +240,54 @@ export default function SelectOperationPage() {
     options.push(
       <button
         key="caja-chica"
-        ref={el => { cardRefs.current[cajaChicaIndex] = el }}
+        ref={(el) => {
+          cardRefs.current[cajaChicaIndex] = el
+        }}
         onClick={() => handleSelectOperation('CAJA_CHICA')}
         onMouseMove={(e) => handleMouseMove(e, cajaChicaIndex)}
         onMouseLeave={() => handleMouseLeave(cajaChicaIndex)}
-        className="card-3d group relative bg-white rounded-2xl p-8 lg:p-10 shadow-lg border-2 border-transparent will-change-transform"
+        className="card-3d group relative bg-white rounded-2xl p-5 sm:p-8 lg:p-10 shadow-lg border-2 border-transparent will-change-transform"
         style={{
           perspective: '1000px',
-          transformStyle: 'preserve-3d'
+          transformStyle: 'preserve-3d',
         }}
       >
-        <div className="mb-6">
-          <div className="w-16 h-16 lg:w-20 lg:h-20 bg-gradient-to-br from-emerald-500 to-emerald-600 rounded-2xl flex items-center justify-center mb-4 group-hover:scale-110 transition-transform duration-300 shadow-lg">
-            <svg className="w-8 h-8 lg:w-10 lg:h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
+        <div className="mb-4 sm:mb-6">
+          <div className="w-14 h-14 sm:w-16 sm:h-16 lg:w-20 lg:h-20 bg-gradient-to-br from-emerald-500 to-emerald-600 rounded-2xl flex items-center justify-center mb-3 sm:mb-4 group-hover:scale-110 transition-transform duration-300 shadow-lg">
+            <svg
+              className="w-7 h-7 sm:w-8 sm:h-8 lg:w-10 lg:h-10 text-white"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"
+              />
             </svg>
           </div>
-          <h2 className="text-2xl lg:text-3xl font-bold text-gray-900 mb-3">Caja Chica</h2>
-          <p className="text-base text-gray-600 mb-3">
-            Gastos menores y pagos rápidos del día a día
-          </p>
+          <h2 className="text-xl sm:text-2xl lg:text-3xl font-bold text-gray-900 mb-2 sm:mb-3">Caja Chica</h2>
+          <p className="text-base text-gray-600 mb-3">Gastos menores y pagos rápidos del día a día</p>
           <ul className="text-sm text-gray-500 space-y-1">
             <li className="flex items-center gap-2">
               <svg className="w-4 h-4 text-emerald-500" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                <path
+                  fillRule="evenodd"
+                  d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
+                  clipRule="evenodd"
+                />
               </svg>
               Compras urgentes
             </li>
             <li className="flex items-center gap-2">
               <svg className="w-4 h-4 text-emerald-500" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                <path
+                  fillRule="evenodd"
+                  d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
+                  clipRule="evenodd"
+                />
               </svg>
               Gastos menores
             </li>
@@ -271,36 +313,54 @@ export default function SelectOperationPage() {
     options.push(
       <button
         key="planilla"
-        ref={el => { cardRefs.current[planillaIndex] = el }}
+        ref={(el) => {
+          cardRefs.current[planillaIndex] = el
+        }}
         onClick={() => handleSelectOperation('PLANILLA_MOVILIDAD')}
         onMouseMove={(e) => handleMouseMove(e, planillaIndex)}
         onMouseLeave={() => handleMouseLeave(planillaIndex)}
-        className="card-3d group relative bg-white rounded-2xl p-8 lg:p-10 shadow-lg border-2 border-transparent will-change-transform"
+        className="card-3d group relative bg-white rounded-2xl p-5 sm:p-8 lg:p-10 shadow-lg border-2 border-transparent will-change-transform"
         style={{
           perspective: '1000px',
-          transformStyle: 'preserve-3d'
+          transformStyle: 'preserve-3d',
         }}
       >
-        <div className="mb-6">
-          <div className="w-16 h-16 lg:w-20 lg:h-20 bg-gradient-to-br from-amber-500 to-amber-600 rounded-2xl flex items-center justify-center mb-4 group-hover:scale-110 transition-transform duration-300 shadow-lg">
-            <svg className="w-8 h-8 lg:w-10 lg:h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0" />
+        <div className="mb-4 sm:mb-6">
+          <div className="w-14 h-14 sm:w-16 sm:h-16 lg:w-20 lg:h-20 bg-gradient-to-br from-amber-500 to-amber-600 rounded-2xl flex items-center justify-center mb-3 sm:mb-4 group-hover:scale-110 transition-transform duration-300 shadow-lg">
+            <svg
+              className="w-7 h-7 sm:w-8 sm:h-8 lg:w-10 lg:h-10 text-white"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"
+              />
             </svg>
           </div>
-          <h2 className="text-2xl lg:text-3xl font-bold text-gray-900 mb-3">Movilidad</h2>
-          <p className="text-base text-gray-600 mb-3">
-            Registra tus gastos de transporte y traslados
-          </p>
+          <h2 className="text-xl sm:text-2xl lg:text-3xl font-bold text-gray-900 mb-2 sm:mb-3">Movilidad</h2>
+          <p className="text-base text-gray-600 mb-3">Registra tus gastos de transporte y traslados</p>
           <ul className="text-sm text-gray-500 space-y-1">
             <li className="flex items-center gap-2">
               <svg className="w-4 h-4 text-amber-500" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                <path
+                  fillRule="evenodd"
+                  d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
+                  clipRule="evenodd"
+                />
               </svg>
               Taxi y transporte
             </li>
             <li className="flex items-center gap-2">
               <svg className="w-4 h-4 text-amber-500" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                <path
+                  fillRule="evenodd"
+                  d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
+                  clipRule="evenodd"
+                />
               </svg>
               Traslados laborales
             </li>
@@ -326,36 +386,54 @@ export default function SelectOperationPage() {
     options.push(
       <button
         key="reparable"
-        ref={el => { cardRefs.current[reparableIndex] = el }}
+        ref={(el) => {
+          cardRefs.current[reparableIndex] = el
+        }}
         onClick={() => handleSelectOperation('GASTO_REPARABLE')}
         onMouseMove={(e) => handleMouseMove(e, reparableIndex)}
         onMouseLeave={() => handleMouseLeave(reparableIndex)}
-        className="card-3d group relative bg-white rounded-2xl p-8 lg:p-10 shadow-lg border-2 border-transparent will-change-transform"
+        className="card-3d group relative bg-white rounded-2xl p-5 sm:p-8 lg:p-10 shadow-lg border-2 border-transparent will-change-transform"
         style={{
           perspective: '1000px',
-          transformStyle: 'preserve-3d'
+          transformStyle: 'preserve-3d',
         }}
       >
-        <div className="mb-6">
-          <div className="w-16 h-16 lg:w-20 lg:h-20 bg-gradient-to-br from-rose-500 to-rose-600 rounded-2xl flex items-center justify-center mb-4 group-hover:scale-110 transition-transform duration-300 shadow-lg">
-            <svg className="w-8 h-8 lg:w-10 lg:h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+        <div className="mb-4 sm:mb-6">
+          <div className="w-14 h-14 sm:w-16 sm:h-16 lg:w-20 lg:h-20 bg-gradient-to-br from-rose-500 to-rose-600 rounded-2xl flex items-center justify-center mb-3 sm:mb-4 group-hover:scale-110 transition-transform duration-300 shadow-lg">
+            <svg
+              className="w-7 h-7 sm:w-8 sm:h-8 lg:w-10 lg:h-10 text-white"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+              />
             </svg>
           </div>
-          <h2 className="text-2xl lg:text-3xl font-bold text-gray-900 mb-3">Reparable</h2>
-          <p className="text-base text-gray-600 mb-3">
-            Gastos sin comprobante que requieren reposición
-          </p>
+          <h2 className="text-xl sm:text-2xl lg:text-3xl font-bold text-gray-900 mb-2 sm:mb-3">Reparable</h2>
+          <p className="text-base text-gray-600 mb-3">Gastos sin comprobante que requieren reposición</p>
           <ul className="text-sm text-gray-500 space-y-1">
             <li className="flex items-center gap-2">
               <svg className="w-4 h-4 text-rose-500" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                <path
+                  fillRule="evenodd"
+                  d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
+                  clipRule="evenodd"
+                />
               </svg>
               Sin documento
             </li>
             <li className="flex items-center gap-2">
               <svg className="w-4 h-4 text-rose-500" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                <path
+                  fillRule="evenodd"
+                  d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
+                  clipRule="evenodd"
+                />
               </svg>
               Requiere reposición
             </li>
@@ -381,36 +459,54 @@ export default function SelectOperationPage() {
     options.push(
       <button
         key="aprobacion"
-        ref={el => { cardRefs.current[aprobacionIndex] = el }}
+        ref={(el) => {
+          cardRefs.current[aprobacionIndex] = el
+        }}
         onClick={() => router.push('/aprobacion-planillas')}
         onMouseMove={(e) => handleMouseMove(e, aprobacionIndex)}
         onMouseLeave={() => handleMouseLeave(aprobacionIndex)}
-        className="card-3d group relative bg-white rounded-2xl p-8 lg:p-10 shadow-lg border-2 border-transparent will-change-transform"
+        className="card-3d group relative bg-white rounded-2xl p-5 sm:p-8 lg:p-10 shadow-lg border-2 border-transparent will-change-transform"
         style={{
           perspective: '1000px',
-          transformStyle: 'preserve-3d'
+          transformStyle: 'preserve-3d',
         }}
       >
-        <div className="mb-6">
-          <div className="w-16 h-16 lg:w-20 lg:h-20 bg-gradient-to-br from-green-500 to-green-600 rounded-2xl flex items-center justify-center mb-4 group-hover:scale-110 transition-transform duration-300 shadow-lg">
-            <svg className="w-8 h-8 lg:w-10 lg:h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+        <div className="mb-4 sm:mb-6">
+          <div className="w-14 h-14 sm:w-16 sm:h-16 lg:w-20 lg:h-20 bg-gradient-to-br from-green-500 to-green-600 rounded-2xl flex items-center justify-center mb-3 sm:mb-4 group-hover:scale-110 transition-transform duration-300 shadow-lg">
+            <svg
+              className="w-7 h-7 sm:w-8 sm:h-8 lg:w-10 lg:h-10 text-white"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
+              />
             </svg>
           </div>
-          <h2 className="text-2xl lg:text-3xl font-bold text-gray-900 mb-3">Aprobar</h2>
-          <p className="text-base text-gray-600 mb-3">
-            Revisa y aprueba planillas pendientes
-          </p>
+          <h2 className="text-xl sm:text-2xl lg:text-3xl font-bold text-gray-900 mb-2 sm:mb-3">Aprobar</h2>
+          <p className="text-base text-gray-600 mb-3">Revisa y aprueba planillas pendientes</p>
           <ul className="text-sm text-gray-500 space-y-1">
             <li className="flex items-center gap-2">
               <svg className="w-4 h-4 text-green-500" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                <path
+                  fillRule="evenodd"
+                  d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
+                  clipRule="evenodd"
+                />
               </svg>
               Revisión de planillas
             </li>
             <li className="flex items-center gap-2">
               <svg className="w-4 h-4 text-green-500" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                <path
+                  fillRule="evenodd"
+                  d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
+                  clipRule="evenodd"
+                />
               </svg>
               Aprobación masiva
             </li>
@@ -442,7 +538,12 @@ export default function SelectOperationPage() {
             className="flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-gray-50 text-gray-700 rounded-xl font-medium transition-all shadow-md border border-gray-200 hover:border-indigo-300 hover:shadow-lg"
           >
             <svg className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"
+              />
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
             </svg>
             <span className="hidden sm:inline">Configuraciones</span>
@@ -463,7 +564,12 @@ export default function SelectOperationPage() {
           ) : (
             <>
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
+                />
               </svg>
               <span className="hidden sm:inline">Salir</span>
             </>
@@ -473,16 +579,21 @@ export default function SelectOperationPage() {
 
       <div className="max-w-6xl w-full px-4">
         {/* Header */}
-        <div className="text-center mb-12 animate-fade-in">
-          <div className="inline-flex items-center justify-center w-20 h-20 bg-gradient-to-br from-indigo-600 to-purple-600 rounded-3xl mb-6 shadow-2xl">
-            <svg className="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+        <div className="text-center mb-8 sm:mb-12 animate-fade-in">
+          <div className="inline-flex items-center justify-center w-16 h-16 sm:w-20 sm:h-20 bg-gradient-to-br from-indigo-600 to-purple-600 rounded-2xl sm:rounded-3xl mb-4 sm:mb-6 shadow-2xl">
+            <svg className="w-8 h-8 sm:w-10 sm:h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+              />
             </svg>
           </div>
-          <h1 className="text-4xl md:text-5xl font-bold text-gray-900 mb-3">
+          <h1 className="text-2xl sm:text-4xl md:text-5xl font-bold text-gray-900 mb-2 sm:mb-3">
             Bienvenido, {session?.user?.name?.split(' ')[0] || 'Usuario'}
           </h1>
-          <p className="text-lg text-gray-600 max-w-2xl mx-auto">
+          <p className="text-sm sm:text-lg text-gray-600 max-w-2xl mx-auto">
             Selecciona el tipo de operación que deseas realizar
           </p>
         </div>
@@ -495,8 +606,8 @@ export default function SelectOperationPage() {
             options.length <= 2
               ? 'grid-cols-1 sm:grid-cols-2 max-w-2xl mx-auto'
               : options.length <= 4
-              ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
-              : 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5'
+                ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
+                : 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5'
           }`}
         >
           {options}

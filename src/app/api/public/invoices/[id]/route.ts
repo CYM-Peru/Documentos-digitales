@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('api/public/invoices/[id]')
 
 /**
  * API PÚBLICA - Obtener Factura por ID
@@ -9,19 +12,13 @@ import { prisma } from '@/lib/prisma'
  * GET /api/public/invoices/{invoice_id}
  * Headers: X-API-Key: tu-api-key-aqui
  */
-export async function GET(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
+export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
   try {
     // Validar API Key
     const apiKey = request.headers.get('X-API-Key') || request.headers.get('x-api-key')
 
     if (!apiKey) {
-      return NextResponse.json(
-        { error: 'API Key requerida. Usa el header: X-API-Key' },
-        { status: 401 }
-      )
+      return NextResponse.json({ error: 'API Key requerida. Usa el header: X-API-Key' }, { status: 401 })
     }
 
     // Buscar API Key en la base de datos
@@ -30,18 +27,12 @@ export async function GET(
     })
 
     if (!validKey) {
-      return NextResponse.json(
-        { error: 'API Key inválida o inactiva' },
-        { status: 401 }
-      )
+      return NextResponse.json({ error: 'API Key inválida o inactiva' }, { status: 401 })
     }
 
     // Verificar si la key expiró
     if (validKey.expiresAt && validKey.expiresAt < new Date()) {
-      return NextResponse.json(
-        { error: 'API Key expirada' },
-        { status: 401 }
-      )
+      return NextResponse.json({ error: 'API Key expirada' }, { status: 401 })
     }
 
     // Buscar la factura
@@ -100,10 +91,7 @@ export async function GET(
     })
 
     if (!invoice) {
-      return NextResponse.json(
-        { error: 'Factura no encontrada' },
-        { status: 404 }
-      )
+      return NextResponse.json({ error: 'Factura no encontrada' }, { status: 404 })
     }
 
     return NextResponse.json({
@@ -114,11 +102,8 @@ export async function GET(
         apiVersion: '1.0',
       },
     })
-  } catch (error: any) {
-    console.error('Public API error:', error)
-    return NextResponse.json(
-      { error: 'Error interno del servidor', details: error.message },
-      { status: 500 }
-    )
+  } catch (error) {
+    log.error('Public API error', error)
+    return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 })
   }
 }

@@ -12,20 +12,20 @@ Se implementaron notificaciones push del navegador para alertar a Amanda Arroyo 
 
 ## Características
 
-### 📱 Notificaciones del Sistema Operativo
+### Notificaciones del Sistema Operativo
 
 - Aparecen como notificaciones nativas del sistema
 - Funcionan aunque el navegador esté minimizado o en otra pestaña
 - Requieren permiso del usuario (se solicita automáticamente)
 - Sonido y comportamiento configurables por el navegador
 
-### 🔔 Cuándo se Notifica
+### Cuándo se Notifica
 
 - Cada vez que aumenta el contador de planillas pendientes
 - Se verifica cada 30 segundos
 - Solo para usuarios con rol `APROBADOR`
 
-### 👆 Interacción
+### Interacción
 
 - **Click en notificación**: Abre/enfoca la página de aprobación
 - **Badge persistente**: Contador en el header
@@ -198,7 +198,7 @@ useEffect(() => {
 | Estado    | Descripción                           | Comportamiento                    |
 |-----------|---------------------------------------|-----------------------------------|
 | `default` | No se ha solicitado permiso           | Se solicita automáticamente       |
-| `granted` | Usuario otorgó permiso                | Notificaciones habilitadas ✓      |
+| `granted` | Usuario otorgó permiso                | Notificaciones habilitadas      |
 | `denied`  | Usuario denegó permiso                | No se muestran notificaciones     |
 
 ### Solicitud de Permiso
@@ -213,7 +213,7 @@ useEffect(() => {
 ┌─────────────────────────────────────────────────────┐
 │ localhost:3010 quiere:                               │
 │                                                       │
-│ 📢 Mostrar notificaciones                            │
+│ Mostrar notificaciones                            │
 │                                                       │
 │ [Bloquear]  [Permitir]                              │
 └─────────────────────────────────────────────────────┘
@@ -253,13 +253,13 @@ Tienes 3 planillas nuevas pendientes de aprobación
 
 | Navegador         | Versión Mínima | Soporte              |
 |-------------------|----------------|----------------------|
-| Chrome            | 42+            | ✅ Completo          |
-| Firefox           | 44+            | ✅ Completo          |
-| Edge              | 14+            | ✅ Completo          |
-| Safari            | 16+            | ✅ Completo          |
-| Opera             | 29+            | ✅ Completo          |
-| Safari iOS        | 16.4+          | ⚠️ Parcial (requiere PWA) |
-| Chrome Android    | 42+            | ✅ Completo          |
+| Chrome            | 42+            | Completo          |
+| Firefox           | 44+            | Completo          |
+| Edge              | 14+            | Completo          |
+| Safari            | 16+            | Completo          |
+| Opera             | 29+            | Completo          |
+| Safari iOS        | 16.4+          | Parcial (requiere PWA) |
+| Chrome Android    | 42+            | Completo          |
 
 **Nota:** En navegadores no compatibles, el sistema funciona normalmente pero sin notificaciones push.
 
@@ -273,7 +273,7 @@ Tienes 3 planillas nuevas pendientes de aprobación
 2. Espera 2 segundos
 3. Aparece diálogo: "¿Permitir notificaciones?"
 4. Amanda hace click en "Permitir"
-5. Consola muestra: "✅ Notificaciones push habilitadas"
+5. Consola muestra: "Notificaciones push habilitadas"
 6. Sistema comienza polling cada 30 segundos
 
 ### Escenario 2: Nueva planilla creada
@@ -298,7 +298,7 @@ Tienes 3 planillas nuevas pendientes de aprobación
 ### Escenario 4: Usuario deniega permisos
 
 1. Amanda hace click en "Bloquear" en el diálogo
-2. Consola muestra: "⚠️ Notificaciones push denegadas"
+2. Consola muestra: "Notificaciones push denegadas"
 3. Sistema sigue funcionando normalmente
 4. Badge se actualiza pero no hay notificaciones del SO
 5. Amanda puede revocar/conceder permiso desde configuración del navegador
@@ -319,10 +319,10 @@ Tienes 3 planillas nuevas pendientes de aprobación
 ### Notificaciones no aparecen
 
 **Verificar:**
-1. ✅ Usuario tiene rol `APROBADOR`
-2. ✅ Permiso está en "granted" (consola: `Notification.permission`)
-3. ✅ Service Worker registrado (DevTools → Application → Service Workers)
-4. ✅ Badge se actualiza (si sí → problema con notificaciones, si no → problema con API)
+1. Usuario tiene rol `APROBADOR`
+2. Permiso está en "granted" (consola: `Notification.permission`)
+3. Service Worker registrado (DevTools → Application → Service Workers)
+4. Badge se actualiza (si sí → problema con notificaciones, si no → problema con API)
 
 ### Notificación no abre la página
 
@@ -385,7 +385,7 @@ registration.showNotification('Título Personalizado', {
 
 ## Limitaciones
 
-### ⚠️ Navegador Cerrado
+### Navegador Cerrado
 
 Las notificaciones **NO funcionan** si:
 - El navegador está completamente cerrado
@@ -396,11 +396,11 @@ Para notificaciones con navegador cerrado, se requiere:
 - VAPID keys
 - Service Worker más complejo
 
-### ⚠️ Modo Incógnito
+### Modo Incógnito
 
 Algunos navegadores bloquean notificaciones en modo incógnito.
 
-### ⚠️ iOS Limitaciones
+### iOS Limitaciones
 
 Safari en iOS requiere que el sitio sea instalado como PWA (Progressive Web App) para soportar notificaciones push.
 
@@ -408,18 +408,18 @@ Safari en iOS requiere que el sitio sea instalado como PWA (Progressive Web App)
 
 ## Seguridad y Privacidad
 
-### 🔒 No se Almacenan Datos Sensibles
+### No se Almacenan Datos Sensibles
 
 - Notificaciones solo contienen contador
 - No se incluyen nombres de usuarios
 - No se incluyen montos ni detalles
 
-### 🔐 Solo APROBADOR
+### Solo APROBADOR
 
 - Permiso solo se solicita a rol APROBADOR
 - Otros usuarios no ven ni badge ni notificaciones
 
-### 📊 Sin Tracking
+### Sin Tracking
 
 - No se usa para analíticas
 - No se envía información a terceros
@@ -476,18 +476,18 @@ Notification.requestPermission().then(console.log)
 
 ### Creados
 
-1. ✅ `/opt/invoice-system/public/sw.js`
+1. `/opt/invoice-system/public/sw.js`
    - Service Worker para notificaciones
 
-2. ✅ `/opt/invoice-system/src/hooks/useNotifications.ts`
+2. `/opt/invoice-system/src/hooks/useNotifications.ts`
    - Hook personalizado para manejo de notificaciones
 
-3. ✅ `/opt/invoice-system/NOTIFICACIONES-PUSH.md`
+3. `/opt/invoice-system/NOTIFICACIONES-PUSH.md`
    - Esta documentación
 
 ### Modificados
 
-1. ✅ `/opt/invoice-system/src/app/page.tsx`
+1. `/opt/invoice-system/src/app/page.tsx`
    - Agregado hook useNotifications
    - Agregada función loadPendingPlanillasCount con detección
    - Agregado useEffect para solicitar permiso
@@ -531,16 +531,16 @@ Implementar Web Push Protocol para notificaciones con navegador cerrado:
 
 ## Resumen Final
 
-✅ **Service Worker registrado y funcional**
-✅ **Permiso de notificaciones solicitado automáticamente**
-✅ **Detección de nuevas planillas cada 30 segundos**
-✅ **Notificaciones del sistema operativo funcionando**
-✅ **Click en notificación abre página de aprobación**
-✅ **Badge con contador en header**
-✅ **Build exitoso sin errores**
-✅ **Aplicación reiniciada y online**
+**Service Worker registrado y funcional**
+**Permiso de notificaciones solicitado automáticamente**
+**Detección de nuevas planillas cada 30 segundos**
+**Notificaciones del sistema operativo funcionando**
+**Click en notificación abre página de aprobación**
+**Badge con contador en header**
+**Build exitoso sin errores**
+**Aplicación reiniciada y online**
 
-**Sistema de notificaciones push completamente funcional!** 🔔
+**Sistema de notificaciones push completamente funcional!**
 
 ---
 

@@ -4,9 +4,15 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { Prisma } from '@prisma/client'
 import { GastoReparableCorrelativoService } from '@/services/gasto-reparable-correlativo'
-import { PlanillaEmailService } from '@/services/planilla-email'
+import { NotificationDispatcher } from '@/services/notification-dispatcher'
 import { parseDateLocal } from '@/lib/dates'
-import { COMPANY_INFO, ROLES_VIEW_ALL } from '@/lib/constants'
+import { COMPANY_INFO } from '@/lib/constants'
+import { validateBody, gastoReparableCreateSchema } from '@/lib/schemas'
+import { createLogger } from '@/lib/logger'
+import { ApiError } from '@/lib/api-error'
+import { resolveSedeScope, sedeWhereFragment, canApproveSede } from '@/lib/sede-scope'
+
+const log = createLogger('api/gastos-reparables')
 
 /**
  * GET /api/gastos-reparables - Obtiene las planillas de gastos reparables del usuario
@@ -23,25 +29,22 @@ export async function GET(request: NextRequest) {
     // Obtener parámetros de filtro y paginación
     const { searchParams } = new URL(request.url)
     const filterUserId = searchParams.get('userId')
+    const requestedSedeId = searchParams.get('sedeId') // Pestaña de sede (Arica/Chilca/…)
     const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10))
     const limit = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') || '50', 10))) // Máximo 100
     const skip = (page - 1) * limit
 
-    // Determinar qué planillas mostrar según el rol
-    // Roles en ROLES_VIEW_ALL ven TODAS las planillas de la organización
-    // USER_L1, USER_L2, USER_L3 solo ven sus propias planillas
-    const canViewAll = (ROLES_VIEW_ALL as readonly string[]).includes(session.user.role)
+    // Segregación por sede (Arica/Chilca/tiendas). Ver src/lib/sede-scope.ts.
+    const scope = await resolveSedeScope({ id: session.user.id, role: session.user.role })
 
     const whereClause: Prisma.GastoReparablePlanillaWhereInput = {
       organizationId: session.user.organizationId,
+      ...sedeWhereFragment(scope, { requestedSedeId }),
     }
 
-    // Si se pasa un userId específico Y el usuario puede ver todas, filtrar por ese userId
-    if (filterUserId && canViewAll) {
+    // El filtro admin por usuario específico solo aplica a quien ve toda la organización.
+    if (filterUserId && scope.viewMode === 'all') {
       whereClause.userId = filterUserId
-    } else if (!canViewAll) {
-      // Si NO puede ver todas, filtrar solo sus planillas
-      whereClause.userId = session.user.id
     }
 
     // Obtener planillas con paginación
@@ -54,6 +57,8 @@ export async function GET(request: NextRequest) {
             select: {
               name: true,
               email: true,
+              sedeId: true,
+              sede: { select: { id: true, nombre: true, codLocal: true } },
             },
           },
           aprobadoPor: {
@@ -74,7 +79,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      planillas,
+      planillas: planillas.map((p) => ({ ...p, canApprove: canApproveSede(scope, p.user?.sedeId ?? null) })),
       pagination: {
         page,
         limit,
@@ -83,12 +88,8 @@ export async function GET(request: NextRequest) {
         hasMore: skip + planillas.length < total,
       },
     })
-  } catch (error: any) {
-    console.error('Get gastos reparables error:', error)
-    return NextResponse.json(
-      { error: error.message || 'Failed to get gastos reparables' },
-      { status: 500 }
-    )
+  } catch (error) {
+    return ApiError.handle(error, 'gastos-reparables', 'Error al obtener gastos reparables')
   }
 }
 
@@ -107,18 +108,15 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json()
 
-    // Validar datos requeridos del trabajador
-    if (!body.nombresApellidos || !body.cargo || !body.dni) {
-      return NextResponse.json(
-        { error: 'Datos del trabajador requeridos (nombre, cargo, DNI)' },
-        { status: 400 }
-      )
+    const validation = validateBody(gastoReparableCreateSchema, body)
+    if (!validation.success) {
+      return NextResponse.json({ error: validation.error }, { status: 400 })
     }
 
     // Generar correlativo único (formato: "100001", "100002", etc.)
     // Este proceso es atómico y garantiza números únicos incluso con usuarios simultáneos
     const correlativo = await GastoReparableCorrelativoService.obtenerSiguienteCorrelativo()
-    console.log(`📋 Correlativo asignado: ${correlativo}`)
+    log.info(`Correlativo asignado: ${correlativo}`)
 
     // Crear planilla en PostgreSQL con estado PENDIENTE_APROBACION
     const planilla = await prisma.gastoReparablePlanilla.create({
@@ -128,34 +126,34 @@ export async function POST(request: NextRequest) {
 
         // Datos de la planilla - Usar correlativo generado
         nroPlanilla: correlativo,
-        razonSocial: body.razonSocial || COMPANY_INFO.gastoReparable.razonSocial,
-        ruc: body.ruc || COMPANY_INFO.gastoReparable.ruc,
-        periodo: body.periodo || null,
-        fechaEmision: parseDateLocal(body.fechaEmision),
+        razonSocial: validation.data.razonSocial || COMPANY_INFO.gastoReparable.razonSocial,
+        ruc: validation.data.ruc || COMPANY_INFO.gastoReparable.ruc,
+        periodo: validation.data.periodo || null,
+        fechaEmision: parseDateLocal(validation.data.fechaEmision),
 
         // Datos del trabajador
-        nombresApellidos: body.nombresApellidos,
-        cargo: body.cargo,
-        dni: body.dni,
-        centroCosto: body.centroCosto || null,
+        nombresApellidos: validation.data.nombresApellidos,
+        cargo: validation.data.cargo,
+        dni: validation.data.dni,
+        centroCosto: validation.data.centroCosto || null,
 
         // Total
-        totalGeneral: body.totalGeneral || 0,
+        totalGeneral: validation.data.totalGeneral || 0,
 
         // Tipo de operación
-        tipoOperacion: body.tipoOperacion || null,
-        nroRendicion: body.nroRendicion || null,
-        nroCajaChica: body.nroCajaChica || null,
+        tipoOperacion: validation.data.tipoOperacion || null,
+        nroRendicion: validation.data.nroRendicion || null,
+        nroCajaChica: validation.data.nroCajaChica || null,
 
         // Imagen escaneada (si existe)
-        imageUrl: body.imageUrl || null,
+        imageUrl: validation.data.imageUrl || null,
 
         // Estado inicial: PENDIENTE_APROBACION
         estadoAprobacion: 'PENDIENTE_APROBACION',
 
         // Crear items asociados
         items: {
-          create: (body.items || []).map((item: any) => ({
+          create: (validation.data.items || []).map((item) => ({
             dia: item.dia || null,
             mes: item.mes || null,
             anio: item.anio || null,
@@ -173,30 +171,28 @@ export async function POST(request: NextRequest) {
           select: {
             name: true,
             email: true,
+            sedeId: true,
           },
         },
       },
     })
 
-    // Enviar notificación por EMAIL a los aprobadores
-    try {
-      const emailService = new PlanillaEmailService()
-
-      await emailService.notifyNewGastoReparable({
-        planillaId: planilla.id,
-        nroPlanilla: correlativo,
-        userName: planilla.user?.name || body.nombresApellidos || 'Usuario',
-        userEmail: planilla.user?.email || undefined,
-        totalAmount: body.totalGeneral || 0,
-        itemCount: planilla.items.length,
-        createdAt: planilla.createdAt
-      })
-
-      console.log(`✅ Notificación por email enviada a aprobadores`)
-    } catch (notifyError: any) {
-      // No fallar si la notificación falla, solo loguear
-      console.error('⚠️ Error enviando notificación por email:', notifyError.message)
-    }
+    // Notificar a aprobadores (email + WhatsApp en paralelo)
+    NotificationDispatcher.notifyNewGastoReparable({
+      planillaId: planilla.id,
+      nroPlanilla: correlativo,
+      userName: planilla.user?.name || validation.data.nombresApellidos || 'Usuario',
+      userEmail: planilla.user?.email || undefined,
+      totalAmount: validation.data.totalGeneral || 0,
+      itemCount: planilla.items.length,
+      createdAt: planilla.createdAt,
+      sedeId: planilla.user?.sedeId,
+      items: planilla.items.map((i) => ({
+        concepto: i.concepto,
+        tipoGasto: i.tipoGasto,
+        importe: Number(i.importe),
+      })),
+    })
 
     return NextResponse.json({
       success: true,
@@ -205,11 +201,7 @@ export async function POST(request: NextRequest) {
       correlativo,
       itemsCreados: planilla.items.length,
     })
-  } catch (error: any) {
-    console.error('Post gasto reparable error:', error)
-    return NextResponse.json(
-      { error: error.message || 'Failed to save gasto reparable' },
-      { status: 500 }
-    )
+  } catch (error) {
+    return ApiError.handle(error, 'gastos-reparables', 'Error al guardar gasto reparable')
   }
 }

@@ -2,18 +2,25 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { validateBody, notificationSettingsSchema } from '@/lib/schemas'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('api/settings/notifications')
 
 // GET - Obtener configuracion de notificaciones
 export async function GET(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions)
 
-    if (!session?.user || (session.user.role !== 'SUPER_ADMIN' && session.user.role !== 'ADMIN' && session.user.role !== 'ORG_ADMIN')) {
+    if (
+      !session?.user ||
+      (session.user.role !== 'SUPER_ADMIN' && session.user.role !== 'ADMIN' && session.user.role !== 'ORG_ADMIN')
+    ) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
     }
 
     let settings = await prisma.notificationSettings.findUnique({
-      where: { id: 'default' }
+      where: { id: 'default' },
     })
 
     if (!settings) {
@@ -27,22 +34,23 @@ export async function GET(req: NextRequest) {
           notifyOnNewPlanilla: true,
           notifyOnApproval: true,
           notifyOnRejection: true,
-          notifyDailySummary: true
-        }
+          notifyDailySummary: true,
+        },
       })
     }
 
-    // No devolver la contrasena SMTP en texto plano (solo indicar si existe)
+    // No devolver credenciales en texto plano (solo indicar si existen)
     const safeSettings = {
       ...settings,
-      smtpPass: settings.smtpPass ? '********' : null
+      smtpPass: settings.smtpPass ? '********' : null,
+      whatsappApiKey: settings.whatsappApiKey ? '********' : null,
     }
 
     return NextResponse.json({ success: true, settings: safeSettings })
-  } catch (error: any) {
-    console.error('Error getting notification settings:', error)
+  } catch (error) {
+    log.error('Error getting notification settings', error)
     return NextResponse.json(
-      { success: false, error: error.message },
+      { success: false, error: 'Error al obtener configuración de notificaciones' },
       { status: 500 }
     )
   }
@@ -53,11 +61,20 @@ export async function PUT(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions)
 
-    if (!session?.user || (session.user.role !== 'SUPER_ADMIN' && session.user.role !== 'ADMIN' && session.user.role !== 'ORG_ADMIN')) {
+    if (
+      !session?.user ||
+      (session.user.role !== 'SUPER_ADMIN' && session.user.role !== 'ADMIN' && session.user.role !== 'ORG_ADMIN')
+    ) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
     }
 
     const body = await req.json()
+
+    const validation = validateBody(notificationSettingsSchema, body)
+    if (!validation.success) {
+      return NextResponse.json({ success: false, error: validation.error }, { status: 400 })
+    }
+
     const {
       notificationTime,
       enabled,
@@ -68,41 +85,21 @@ export async function PUT(req: NextRequest) {
       smtpSecure,
       emailFrom,
       approverEmails,
+      whatsappApiUrl,
+      whatsappApiKey,
+      whatsappInstanceName,
+      whatsappEnabled,
+      msgNewPlanilla,
+      msgPlanillaApproved,
+      msgPlanillaRejected,
+      msgNewGastoReparable,
+      msgGastoReparableApproved,
+      msgGastoReparableRejected,
       notifyOnNewPlanilla,
       notifyOnApproval,
       notifyOnRejection,
-      notifyDailySummary
-    } = body
-
-    // Validar formato de hora (HH:MM) si se proporciona
-    if (notificationTime && !/^([0-1][0-9]|2[0-3]):[0-5][0-9]$/.test(notificationTime)) {
-      return NextResponse.json(
-        { success: false, error: 'Formato de hora invalido. Use HH:MM (00:00 - 23:59)' },
-        { status: 400 }
-      )
-    }
-
-    // Validar puerto SMTP
-    if (smtpPort !== undefined && (smtpPort < 1 || smtpPort > 65535)) {
-      return NextResponse.json(
-        { success: false, error: 'Puerto SMTP invalido. Debe estar entre 1 y 65535' },
-        { status: 400 }
-      )
-    }
-
-    // Validar emails de aprobadores (formato basico)
-    if (approverEmails) {
-      const emails = approverEmails.split(',').map((e: string) => e.trim()).filter((e: string) => e)
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-      for (const email of emails) {
-        if (!emailRegex.test(email)) {
-          return NextResponse.json(
-            { success: false, error: `Email invalido: ${email}` },
-            { status: 400 }
-          )
-        }
-      }
-    }
+      notifyDailySummary,
+    } = validation.data
 
     // Preparar datos para actualizar
     const updateData: any = {}
@@ -115,7 +112,7 @@ export async function PUT(req: NextRequest) {
       notifyOnNewPlanilla: notifyOnNewPlanilla !== undefined ? notifyOnNewPlanilla : true,
       notifyOnApproval: notifyOnApproval !== undefined ? notifyOnApproval : true,
       notifyOnRejection: notifyOnRejection !== undefined ? notifyOnRejection : true,
-      notifyDailySummary: notifyDailySummary !== undefined ? notifyDailySummary : true
+      notifyDailySummary: notifyDailySummary !== undefined ? notifyDailySummary : true,
     }
 
     // Solo actualizar campos que se proporcionan
@@ -129,6 +126,21 @@ export async function PUT(req: NextRequest) {
     if (smtpSecure !== undefined) updateData.smtpSecure = smtpSecure
     if (emailFrom !== undefined) updateData.emailFrom = emailFrom
     if (approverEmails !== undefined) updateData.approverEmails = approverEmails
+    // WhatsApp fields
+    if (whatsappApiUrl !== undefined) updateData.whatsappApiUrl = whatsappApiUrl || null
+    if (whatsappApiKey !== undefined && whatsappApiKey !== '********')
+      updateData.whatsappApiKey = whatsappApiKey || null
+    if (whatsappInstanceName !== undefined) updateData.whatsappInstanceName = whatsappInstanceName || null
+    if (whatsappEnabled !== undefined) updateData.whatsappEnabled = whatsappEnabled
+    // Message templates
+    if (msgNewPlanilla !== undefined) updateData.msgNewPlanilla = msgNewPlanilla || null
+    if (msgPlanillaApproved !== undefined) updateData.msgPlanillaApproved = msgPlanillaApproved || null
+    if (msgPlanillaRejected !== undefined) updateData.msgPlanillaRejected = msgPlanillaRejected || null
+    if (msgNewGastoReparable !== undefined) updateData.msgNewGastoReparable = msgNewGastoReparable || null
+    if (msgGastoReparableApproved !== undefined)
+      updateData.msgGastoReparableApproved = msgGastoReparableApproved || null
+    if (msgGastoReparableRejected !== undefined)
+      updateData.msgGastoReparableRejected = msgGastoReparableRejected || null
     if (notifyOnNewPlanilla !== undefined) updateData.notifyOnNewPlanilla = notifyOnNewPlanilla
     if (notifyOnApproval !== undefined) updateData.notifyOnApproval = notifyOnApproval
     if (notifyOnRejection !== undefined) updateData.notifyOnRejection = notifyOnRejection
@@ -140,24 +152,35 @@ export async function PUT(req: NextRequest) {
     if (smtpPass && smtpPass !== '********') createData.smtpPass = smtpPass
     if (emailFrom) createData.emailFrom = emailFrom
     if (approverEmails) createData.approverEmails = approverEmails
+    if (whatsappApiUrl) createData.whatsappApiUrl = whatsappApiUrl
+    if (whatsappApiKey && whatsappApiKey !== '********') createData.whatsappApiKey = whatsappApiKey
+    if (whatsappInstanceName) createData.whatsappInstanceName = whatsappInstanceName
+    if (whatsappEnabled !== undefined) createData.whatsappEnabled = whatsappEnabled
+    if (msgNewPlanilla) createData.msgNewPlanilla = msgNewPlanilla
+    if (msgPlanillaApproved) createData.msgPlanillaApproved = msgPlanillaApproved
+    if (msgPlanillaRejected) createData.msgPlanillaRejected = msgPlanillaRejected
+    if (msgNewGastoReparable) createData.msgNewGastoReparable = msgNewGastoReparable
+    if (msgGastoReparableApproved) createData.msgGastoReparableApproved = msgGastoReparableApproved
+    if (msgGastoReparableRejected) createData.msgGastoReparableRejected = msgGastoReparableRejected
 
     const settings = await prisma.notificationSettings.upsert({
       where: { id: 'default' },
       update: updateData,
-      create: createData
+      create: createData,
     })
 
-    // No devolver la contrasena SMTP
+    // No devolver credenciales
     const safeSettings = {
       ...settings,
-      smtpPass: settings.smtpPass ? '********' : null
+      smtpPass: settings.smtpPass ? '********' : null,
+      whatsappApiKey: settings.whatsappApiKey ? '********' : null,
     }
 
     return NextResponse.json({ success: true, settings: safeSettings })
-  } catch (error: any) {
-    console.error('Error updating notification settings:', error)
+  } catch (error) {
+    log.error('Error updating notification settings', error)
     return NextResponse.json(
-      { success: false, error: error.message },
+      { success: false, error: 'Error al actualizar configuración de notificaciones' },
       { status: 500 }
     )
   }

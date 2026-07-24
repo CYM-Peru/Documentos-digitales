@@ -4,6 +4,10 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { hash } from 'bcryptjs'
 import { toTitleCase, formatEmail, formatUsername } from '@/lib/utils/formatters'
+import { validateBody, userBulkCreateSchema } from '@/lib/schemas'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('api/users/bulk')
 
 interface CSVUser {
   nombre: string
@@ -22,19 +26,19 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const { users } = await request.json() as { users: CSVUser[] }
+    const body = await request.json()
 
-    if (!users || !Array.isArray(users) || users.length === 0) {
-      return NextResponse.json(
-        { error: 'Se requiere un array de usuarios' },
-        { status: 400 }
-      )
+    const validation = validateBody(userBulkCreateSchema, body)
+    if (!validation.success) {
+      return NextResponse.json({ error: validation.error }, { status: 400 })
     }
+
+    const { users } = body
 
     // Obtener sedes para mapear por nombre o código
     const sedes = await prisma.sede.findMany()
     const sedeMap = new Map<string, string>()
-    sedes.forEach(s => {
+    sedes.forEach((s) => {
       sedeMap.set(s.nombre.toLowerCase(), s.id)
       sedeMap.set(s.codigo.toLowerCase(), s.id)
     })
@@ -45,7 +49,17 @@ export async function POST(request: NextRequest) {
       skipped: 0,
     }
 
-    const validRoles = ['USER_L1', 'USER_L1_TIENDAS', 'USER_L2', 'USER_L3', 'VERIFICADOR', 'APROBADOR', 'STAFF', 'ORG_ADMIN']
+    const validRoles = [
+      'USER_L1',
+      'USER_L1_TIENDAS',
+      'USER_L2',
+      'USER_L3',
+      'VERIFICADOR',
+      'APROBADOR',
+      'SUPERVISOR_TIENDAS',
+      'STAFF',
+      'ORG_ADMIN',
+    ]
     const defaultPassword = 'Azaleia2025'
 
     for (const csvUser of users) {
@@ -78,10 +92,20 @@ export async function POST(request: NextRequest) {
         }
 
         // Determinar rol
-        let role: 'USER_L1' | 'USER_L1_TIENDAS' | 'USER_L2' | 'USER_L3' | 'VERIFICADOR' | 'APROBADOR' | 'STAFF' | 'ORG_ADMIN' = 'USER_L1'
+        let role:
+          | 'USER_L1'
+          | 'USER_L1_TIENDAS'
+          | 'USER_L2'
+          | 'USER_L3'
+          | 'VERIFICADOR'
+          | 'APROBADOR'
+          | 'SUPERVISOR_TIENDAS'
+          | 'STAFF'
+          | 'ORG_ADMIN' = 'USER_L1'
         if (csvUser.rol) {
           const rolUpper = csvUser.rol.toUpperCase().trim()
           if (rolUpper === 'USER_L1_TIENDAS' || rolUpper === 'L1_TIENDAS') role = 'USER_L1_TIENDAS'
+          else if (rolUpper === 'SUPERVISOR_TIENDAS' || rolUpper === 'SUP_TIENDAS') role = 'SUPERVISOR_TIENDAS'
           else if (rolUpper === 'USER_L2' || rolUpper === 'L2') role = 'USER_L2'
           else if (rolUpper === 'USER_L3' || rolUpper === 'L3' || rolUpper === 'ASESOR_L3') role = 'USER_L3'
           else if (rolUpper === 'VERIFICADOR') role = 'VERIFICADOR'
@@ -104,7 +128,7 @@ export async function POST(request: NextRequest) {
         let modulosPermitidos: string[]
         if (role === 'USER_L1' || role === 'USER_L3') {
           modulosPermitidos = ['PLANILLAS']
-        } else if (role === 'USER_L1_TIENDAS') {
+        } else if (role === 'USER_L1_TIENDAS' || role === 'SUPERVISOR_TIENDAS') {
           modulosPermitidos = ['PLANILLAS', 'CAJAS_CHICAS', 'GASTOS_REPARABLES']
         } else {
           modulosPermitidos = ['PLANILLAS', 'RENDICIONES', 'CAJAS_CHICAS']
@@ -127,8 +151,9 @@ export async function POST(request: NextRequest) {
         })
 
         results.created++
-      } catch (error: any) {
-        results.errors.push(`Error con ${csvUser.email}: ${error.message}`)
+      } catch (error) {
+        log.error('Error procesando usuario', error)
+        results.errors.push(`Error con ${csvUser.email}: Error al procesar usuario`)
       }
     }
 
@@ -139,11 +164,8 @@ export async function POST(request: NextRequest) {
       skipped: results.skipped,
       errors: results.errors,
     })
-  } catch (error: any) {
-    console.error('Bulk create users error:', error)
-    return NextResponse.json(
-      { error: error.message || 'Failed to create users' },
-      { status: 500 }
-    )
+  } catch (error) {
+    log.error('Bulk create users error', error)
+    return NextResponse.json({ error: 'Error al crear usuarios' }, { status: 500 })
   }
 }

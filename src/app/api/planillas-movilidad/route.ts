@@ -4,9 +4,15 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { Prisma } from '@prisma/client'
 import { CorrelativoService } from '@/services/correlativo'
-import { PlanillaEmailService } from '@/services/planilla-email'
+import { NotificationDispatcher } from '@/services/notification-dispatcher'
 import { parseDateLocal } from '@/lib/dates'
-import { COMPANY_INFO, ROLES_VIEW_ALL } from '@/lib/constants'
+import { COMPANY_INFO, MOVILIDAD_CONFIG } from '@/lib/constants'
+import { validateBody, planillaMovilidadCreateSchema } from '@/lib/schemas'
+import { createLogger } from '@/lib/logger'
+import { ApiError } from '@/lib/api-error'
+import { resolveSedeScope, sedeWhereFragment } from '@/lib/sede-scope'
+
+const log = createLogger('api/planillas-movilidad')
 
 /**
  * GET /api/planillas-movilidad - Obtiene las planillas de movilidad del usuario
@@ -23,25 +29,23 @@ export async function GET(request: NextRequest) {
     // Obtener parámetros de filtro y paginación
     const { searchParams } = new URL(request.url)
     const filterUserId = searchParams.get('userId')
+    const requestedSedeId = searchParams.get('sedeId') // Pestaña de sede
     const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10))
     const limit = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') || '50', 10))) // Máximo 100
     const skip = (page - 1) * limit
 
-    // Determinar qué planillas mostrar según el rol
-    // Roles en ROLES_VIEW_ALL ven TODAS las planillas de la organización
-    // USER_L1, USER_L1_TIENDAS y USER_L2 solo ven sus propias planillas
-    const canViewAll = (ROLES_VIEW_ALL as readonly string[]).includes(session.user.role)
+    // Segregación por sede (Arica/Chilca/tiendas). APROBADOR queda acotado a su sede + sedes
+    // de solo-lectura; HQ ve todo; el resto solo lo suyo. Ver src/lib/sede-scope.ts.
+    const scope = await resolveSedeScope({ id: session.user.id, role: session.user.role })
 
     const whereClause: Prisma.MovilidadPlanillaWhereInput = {
       organizationId: session.user.organizationId,
+      ...sedeWhereFragment(scope, { requestedSedeId }),
     }
 
-    // Si se pasa un userId específico Y el usuario puede ver todas, filtrar por ese userId
-    if (filterUserId && canViewAll) {
+    // El filtro admin por usuario específico solo aplica a quien ve toda la organización.
+    if (filterUserId && scope.viewMode === 'all') {
       whereClause.userId = filterUserId
-    } else if (!canViewAll) {
-      // Si NO puede ver todas, filtrar solo sus planillas
-      whereClause.userId = session.user.id
     }
 
     // Obtener planillas con paginación
@@ -83,12 +87,8 @@ export async function GET(request: NextRequest) {
         hasMore: skip + planillas.length < total,
       },
     })
-  } catch (error: any) {
-    console.error('Get planillas movilidad error:', error)
-    return NextResponse.json(
-      { error: error.message || 'Failed to get planillas movilidad' },
-      { status: 500 }
-    )
+  } catch (error) {
+    return ApiError.handle(error, 'planillas-movilidad', 'Error al obtener planillas de movilidad')
   }
 }
 
@@ -107,18 +107,41 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json()
 
-    // Validar datos requeridos del trabajador
-    if (!body.nombresApellidos || !body.cargo || !body.dni) {
-      return NextResponse.json(
-        { error: 'Datos del trabajador requeridos (nombre, cargo, DNI)' },
-        { status: 400 }
-      )
+    const validation = validateBody(planillaMovilidadCreateSchema, body)
+    if (!validation.success) {
+      return NextResponse.json({ error: validation.error }, { status: 400 })
+    }
+
+    const { gastos, totalGeneral, totalViaje, totalDia, nombresApellidos, ...restData } = validation.data
+
+    // Límite diario de movilidad (S/ 45.20 sugerido por día) — SOLO AVISO, no bloqueante.
+    // Christian 2026-06-22: dejó de ser restrictivo. Se registra el aviso pero la planilla se crea igual.
+    if (gastos && gastos.length > 0) {
+      const totalesPorDia: Record<string, number> = {}
+
+      for (const gasto of gastos) {
+        if (gasto.fechaGasto && gasto.montoViaje) {
+          const fecha = gasto.fechaGasto.split('T')[0] // Normalizar fecha
+          totalesPorDia[fecha] = (totalesPorDia[fecha] || 0) + (gasto.montoViaje || 0)
+        }
+      }
+
+      const diasExcedidos = Object.entries(totalesPorDia)
+        .filter(([, total]) => total > MOVILIDAD_CONFIG.maxMontoDiario)
+        .map(([fecha, total]) => ({ fecha, total }))
+
+      if (diasExcedidos.length > 0) {
+        const detalles = diasExcedidos.map((d) => `${d.fecha}: S/ ${d.total.toFixed(2)}`).join(', ')
+        log.info(
+          `Planilla movilidad sobre el límite sugerido (S/ ${MOVILIDAD_CONFIG.maxMontoDiario.toFixed(2)}/día) — solo aviso, se permite. Días: ${detalles}`
+        )
+      }
     }
 
     // Generar correlativo único (formato: "2025-001")
     // Este proceso es atómico y garantiza números únicos incluso con usuarios simultáneos
     const correlativo = await CorrelativoService.obtenerSiguienteCorrelativo()
-    console.log(`📋 Correlativo asignado: ${correlativo}`)
+    log.info(`Correlativo asignado: ${correlativo}`)
 
     // Crear planilla en PostgreSQL con estado PENDIENTE_APROBACION
     const planilla = await prisma.movilidadPlanilla.create({
@@ -128,36 +151,36 @@ export async function POST(request: NextRequest) {
 
         // Datos de la planilla - Usar correlativo generado
         nroPlanilla: correlativo,
-        razonSocial: body.razonSocial || COMPANY_INFO.movilidad.razonSocial,
+        razonSocial: validation.data.razonSocial || COMPANY_INFO.movilidad.razonSocial,
         ruc: COMPANY_INFO.movilidad.ruc, // RUC fijo para planillas de movilidad
-        periodo: body.periodo || null,
-        fechaEmision: parseDateLocal(body.fechaEmision),
+        periodo: validation.data.periodo || null,
+        fechaEmision: parseDateLocal(validation.data.fechaEmision),
 
         // Datos del trabajador
-        nombresApellidos: body.nombresApellidos,
-        cargo: body.cargo,
-        dni: body.dni,
-        centroCosto: body.centroCosto || null,
+        nombresApellidos: validation.data.nombresApellidos,
+        cargo: validation.data.cargo,
+        dni: validation.data.dni,
+        centroCosto: validation.data.centroCosto || null,
 
         // Totales
-        totalViaje: body.totalViaje || 0,
-        totalDia: body.totalDia || 0,
-        totalGeneral: body.totalGeneral || 0,
+        totalViaje: validation.data.totalViaje || 0,
+        totalDia: validation.data.totalDia || 0,
+        totalGeneral: validation.data.totalGeneral || 0,
 
         // Tipo de operación
-        tipoOperacion: body.tipoOperacion || null,
-        nroRendicion: body.nroRendicion || null,
-        nroCajaChica: body.nroCajaChica || null,
+        tipoOperacion: validation.data.tipoOperacion || null,
+        nroRendicion: validation.data.nroRendicion || null,
+        nroCajaChica: validation.data.nroCajaChica || null,
 
         // Imagen escaneada (si existe)
-        imageUrl: body.imageUrl || null,
+        imageUrl: validation.data.imageUrl || null,
 
         // Estado inicial: PENDIENTE_APROBACION
         estadoAprobacion: 'PENDIENTE_APROBACION',
 
         // Crear gastos asociados
         gastos: {
-          create: (body.gastos || []).map((gasto: any) => ({
+          create: (validation.data.gastos || []).map((gasto) => ({
             dia: gasto.dia || null,
             mes: gasto.mes || null,
             anio: gasto.anio || null,
@@ -176,30 +199,29 @@ export async function POST(request: NextRequest) {
           select: {
             name: true,
             email: true,
+            sedeId: true,
           },
         },
       },
     })
 
-    // 🔔 Enviar notificación por EMAIL a los aprobadores
-    try {
-      const emailService = new PlanillaEmailService()
-
-      await emailService.notifyNewPlanilla({
-        planillaId: planilla.id,
-        nroPlanilla: correlativo,
-        userName: planilla.user?.name || body.nombresApellidos || 'Usuario',
-        userEmail: planilla.user?.email || undefined,
-        totalAmount: body.totalGeneral || 0,
-        gastoCount: planilla.gastos.length,
-        createdAt: planilla.createdAt
-      })
-
-      console.log(`✅ Notificación por email enviada a aprobadores`)
-    } catch (notifyError: any) {
-      // No fallar si la notificación falla, solo loguear
-      console.error('⚠️ Error enviando notificación por email:', notifyError.message)
-    }
+    // Notificar a aprobadores (email + WhatsApp en paralelo)
+    NotificationDispatcher.notifyNewPlanilla({
+      planillaId: planilla.id,
+      nroPlanilla: correlativo,
+      userName: planilla.user?.name || validation.data.nombresApellidos || 'Usuario',
+      userEmail: planilla.user?.email || undefined,
+      totalAmount: validation.data.totalGeneral || 0,
+      gastoCount: planilla.gastos.length,
+      createdAt: planilla.createdAt,
+      sedeId: planilla.user?.sedeId,
+      items: planilla.gastos.map((g) => ({
+        motivo: g.motivo,
+        origen: g.origen,
+        destino: g.destino,
+        montoViaje: Number(g.montoViaje),
+      })),
+    })
 
     return NextResponse.json({
       success: true,
@@ -208,11 +230,7 @@ export async function POST(request: NextRequest) {
       correlativo,
       gastosCreados: planilla.gastos.length,
     })
-  } catch (error: any) {
-    console.error('Post planilla movilidad error:', error)
-    return NextResponse.json(
-      { error: error.message || 'Failed to save planilla movilidad' },
-      { status: 500 }
-    )
+  } catch (error) {
+    return ApiError.handle(error, 'planillas-movilidad', 'Error al guardar planilla de movilidad')
   }
 }

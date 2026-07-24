@@ -3,8 +3,6 @@
  * Reduce el uso de `any` y mejora la seguridad de tipos
  */
 
-import { INVOICE_STATUS } from '@/lib/constants'
-
 // ============ PAGINACIÓN ============
 
 export interface PaginationParams {
@@ -28,7 +26,7 @@ export interface PaginatedResponse<T> {
 // ============ FACTURAS ============
 
 export interface InvoiceFilters extends PaginationParams {
-  status?: keyof typeof INVOICE_STATUS
+  status?: 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED'
   userId?: string
   tipoOperacion?: 'RENDICION' | 'CAJA_CHICA'
   startDate?: string
@@ -55,7 +53,7 @@ export interface InvoiceUpdateRequest {
 
 export interface InvoiceResponse {
   success: boolean
-  invoice?: any // Prisma Invoice type
+  invoice?: Record<string, unknown>
   message?: string
   error?: string
 }
@@ -94,11 +92,9 @@ export interface GastoMovilidadInput {
 }
 
 export interface PlanillaApprovalRequest {
-  action: 'aprobar' | 'rechazar'
+  accion: 'APROBAR' | 'RECHAZAR'
   comentarios?: string
-  tipoOperacion?: 'RENDICION' | 'CAJA_CHICA'
-  nroRendicion?: string
-  nroCajaChica?: string
+  camposConError?: Record<string, string>[]
 }
 
 // ============ GASTOS REPARABLES ============
@@ -177,7 +173,7 @@ export interface ApiSuccessResponse<T = any> {
 export interface ApiErrorResponse {
   success?: false
   error: string
-  details?: any
+  details?: Record<string, unknown>
 }
 
 export type ApiResponse<T = any> = ApiSuccessResponse<T> | ApiErrorResponse
@@ -188,7 +184,17 @@ export interface SessionUser {
   id: string
   email: string
   name?: string
-  role: string
+  role:
+    | 'SUPER_ADMIN'
+    | 'ORG_ADMIN'
+    | 'USER_L1'
+    | 'USER_L1_TIENDAS'
+    | 'USER_L2'
+    | 'USER_L3'
+    | 'VERIFICADOR'
+    | 'APROBADOR'
+    | 'SUPERVISOR_TIENDAS'
+    | 'STAFF'
   organizationId: string
   sedeId?: string
 }
@@ -207,17 +213,4 @@ export function isSuccessResponse<T>(response: ApiResponse<T>): response is ApiS
  */
 export function isErrorResponse(response: ApiResponse): response is ApiErrorResponse {
   return 'error' in response
-}
-
-/**
- * Extrae el mensaje de error de forma segura
- */
-export function getErrorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message
-  }
-  if (typeof error === 'string') {
-    return error
-  }
-  return 'Unknown error occurred'
 }

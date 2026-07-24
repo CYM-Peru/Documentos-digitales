@@ -7,6 +7,12 @@ import { decrypt } from '@/lib/encryption'
 import { validateOrigin, CSRF_ERROR_RESPONSE } from '@/lib/csrf'
 import { rateLimitMiddleware, RATE_LIMIT_CONFIGS } from '@/lib/rate-limit'
 import { logBulk } from '@/services/audit'
+import { validateBody, bulkActionSchema } from '@/lib/schemas'
+import { createLogger } from '@/lib/logger'
+import { ApiError } from '@/lib/api-error'
+import { resolveSedeScope, canApproveSede } from '@/lib/sede-scope'
+
+const log = createLogger('api/planillas-movilidad/bulk-actions')
 
 type BulkAction = 'APROBAR' | 'RECHAZAR' | 'DELETE'
 
@@ -35,10 +41,7 @@ export async function POST(request: NextRequest) {
     // Verificar que el usuario tiene permisos
     const allowedRoles = ['VERIFICADOR', 'SUPER_ADMIN', 'ORG_ADMIN', 'STAFF', 'APROBADOR']
     if (!allowedRoles.includes(session.user.role)) {
-      return NextResponse.json(
-        { error: 'No tienes permisos para realizar acciones masivas' },
-        { status: 403 }
-      )
+      return NextResponse.json({ error: 'No tienes permisos para realizar acciones masivas' }, { status: 403 })
     }
 
     // Rate limiting para operaciones bulk
@@ -46,32 +49,16 @@ export async function POST(request: NextRequest) {
     if (rateLimitResponse) return rateLimitResponse
 
     const body: BulkActionRequest = await request.json()
-    const { planillaIds, action, comentarios } = body
 
-    if (!planillaIds || !Array.isArray(planillaIds) || planillaIds.length === 0) {
-      return NextResponse.json(
-        { error: 'Se requiere al menos una planilla' },
-        { status: 400 }
-      )
+    const validation = validateBody(bulkActionSchema, body)
+    if (!validation.success) {
+      return NextResponse.json({ error: validation.error }, { status: 400 })
     }
 
-    // Límite de seguridad para operaciones bulk (previene DoS)
-    if (planillaIds.length > MAX_BULK_SIZE) {
-      return NextResponse.json(
-        { error: `Máximo ${MAX_BULK_SIZE} planillas por operación` },
-        { status: 400 }
-      )
-    }
-
-    if (!action) {
-      return NextResponse.json(
-        { error: 'Se requiere una acción' },
-        { status: 400 }
-      )
-    }
+    const { planillaIds, action, comentarios } = validation.data
 
     // Verificar que todas las planillas pertenecen a la organización
-    const planillas = await prisma.movilidadPlanilla.findMany({
+    const planillasRaw = await prisma.movilidadPlanilla.findMany({
       where: {
         id: { in: planillaIds },
         organizationId: session.user.organizationId,
@@ -79,15 +66,29 @@ export async function POST(request: NextRequest) {
       include: {
         gastos: true,
         user: {
-          select: { name: true, email: true },
+          select: { name: true, email: true, sedeId: true, sede: { select: { nombre: true } } },
         },
       },
     })
 
-    if (planillas.length !== planillaIds.length) {
+    if (planillasRaw.length !== planillaIds.length) {
       return NextResponse.json(
         { error: 'Algunas planillas no existen o no pertenecen a tu organización' },
         { status: 400 }
+      )
+    }
+
+    // Candado por SEDE: en masa, un APROBADOR solo actúa sobre planillas de su sede.
+    // (HQ actúa en todo). Si pidió alguna de otra sede, se rechaza para evitar acciones cruzadas.
+    const scope = await resolveSedeScope({ id: session.user.id, role: session.user.role })
+    const planillas = planillasRaw.filter((p) => canApproveSede(scope, p.user?.sedeId ?? null))
+    if (planillas.length !== planillasRaw.length) {
+      const ajenas = planillasRaw.find((p) => !canApproveSede(scope, p.user?.sedeId ?? null))
+      return NextResponse.json(
+        {
+          error: `Hay planillas de una sede que no puedes gestionar (${ajenas?.user?.sede?.nombre ?? 'otra sede'}). Solo puedes actuar en tu sede.`,
+        },
+        { status: 403 }
       )
     }
 
@@ -96,13 +97,10 @@ export async function POST(request: NextRequest) {
     switch (action) {
       case 'APROBAR': {
         // Solo aprobar las que están pendientes
-        const pendientes = planillas.filter(p => p.estadoAprobacion === 'PENDIENTE_APROBACION')
+        const pendientes = planillas.filter((p) => p.estadoAprobacion === 'PENDIENTE_APROBACION')
 
         if (pendientes.length === 0) {
-          return NextResponse.json(
-            { error: 'No hay planillas pendientes para aprobar' },
-            { status: 400 }
-          )
+          return NextResponse.json({ error: 'No hay planillas pendientes para aprobar' }, { status: 400 })
         }
 
         // Obtener configuración de SQL Server
@@ -125,8 +123,8 @@ export async function POST(request: NextRequest) {
               encrypt: settings.sqlServerEncrypt,
               trustServerCertificate: settings.sqlServerTrustCert,
             })
-          } catch (err: any) {
-            console.error('Error conectando a SQL Server:', err.message)
+          } catch (err) {
+            log.error('Error conectando a SQL Server', err)
           }
         }
 
@@ -157,9 +155,9 @@ export async function POST(request: NextRequest) {
                   cargo: planilla.cargo || undefined,
                   dni: planilla.dni || undefined,
                   centroCosto: planilla.centroCosto || undefined,
-                  totalViaje: planilla.totalViaje,
-                  totalDia: planilla.totalDia,
-                  totalGeneral: planilla.totalGeneral,
+                  totalViaje: Number(planilla.totalViaje),
+                  totalDia: Number(planilla.totalDia),
+                  totalGeneral: Number(planilla.totalGeneral),
                   usuario: planilla.user.email || '',
                   nroRendicion: planilla.nroRendicion || undefined,
                   nroCajaChica: planilla.nroCajaChica || undefined,
@@ -167,8 +165,8 @@ export async function POST(request: NextRequest) {
                     planilla.tipoOperacion === 'RENDICION'
                       ? ('RENDICION' as const)
                       : planilla.tipoOperacion === 'CAJA_CHICA'
-                      ? ('CAJA_CHICA' as const)
-                      : undefined,
+                        ? ('CAJA_CHICA' as const)
+                        : undefined,
                   gastos: planilla.gastos.map((g) => ({
                     fechaGasto: g.fechaGasto || undefined,
                     dia: g.dia || undefined,
@@ -177,8 +175,8 @@ export async function POST(request: NextRequest) {
                     motivo: g.motivo || undefined,
                     origen: g.origen || undefined,
                     destino: g.destino || undefined,
-                    montoViaje: g.montoViaje,
-                    montoDia: g.montoDia,
+                    montoViaje: Number(g.montoViaje),
+                    montoDia: Number(g.montoDia),
                   })),
                 }
 
@@ -187,14 +185,16 @@ export async function POST(request: NextRequest) {
                 if (sqlData.nroCajaChica || sqlData.nroRendicion) {
                   await sqlService.insertMovilidadEnDocumentosIA(sqlData)
                 }
-              } catch (err: any) {
-                result.errors.push(`Error SQL Server (${planilla.nroPlanilla}): ${err.message}`)
+              } catch (err) {
+                log.error('Error sincronizando a SQL Server', err)
+                result.errors.push(`Error SQL Server (${planilla.nroPlanilla}): Error al sincronizar con SQL Server`)
               }
             }
 
             result.affected++
-          } catch (err: any) {
-            result.errors.push(`Error aprobando ${planilla.nroPlanilla}: ${err.message}`)
+          } catch (err) {
+            log.error('Error aprobando planilla', err)
+            result.errors.push(`Error aprobando ${planilla.nroPlanilla}: Error al procesar la acción`)
           }
         }
 
@@ -208,18 +208,15 @@ export async function POST(request: NextRequest) {
 
       case 'RECHAZAR': {
         // Solo rechazar las que están pendientes
-        const pendientes = planillas.filter(p => p.estadoAprobacion === 'PENDIENTE_APROBACION')
+        const pendientes = planillas.filter((p) => p.estadoAprobacion === 'PENDIENTE_APROBACION')
 
         if (pendientes.length === 0) {
-          return NextResponse.json(
-            { error: 'No hay planillas pendientes para rechazar' },
-            { status: 400 }
-          )
+          return NextResponse.json({ error: 'No hay planillas pendientes para rechazar' }, { status: 400 })
         }
 
         const updateResult = await prisma.movilidadPlanilla.updateMany({
           where: {
-            id: { in: pendientes.map(p => p.id) },
+            id: { in: pendientes.map((p) => p.id) },
             organizationId: session.user.organizationId,
           },
           data: {
@@ -241,10 +238,7 @@ export async function POST(request: NextRequest) {
       case 'DELETE': {
         // SUPER_ADMIN, STAFF y APROBADOR pueden eliminar
         if (!['SUPER_ADMIN', 'STAFF', 'APROBADOR'].includes(session.user.role)) {
-          return NextResponse.json(
-            { error: 'No tienes permisos para eliminar planillas' },
-            { status: 403 }
-          )
+          return NextResponse.json({ error: 'No tienes permisos para eliminar planillas' }, { status: 403 })
         }
 
         const deleteResult = await prisma.movilidadPlanilla.deleteMany({
@@ -263,34 +257,27 @@ export async function POST(request: NextRequest) {
       }
 
       default:
-        return NextResponse.json(
-          { error: 'Acción no reconocida' },
-          { status: 400 }
-        )
+        return NextResponse.json({ error: 'Acción no reconocida' }, { status: 400 })
     }
 
     // Registrar auditoría de la acción bulk
-    const auditAction = action === 'APROBAR' ? 'PLANILLA_BULK_APPROVE' :
-                        action === 'RECHAZAR' ? 'PLANILLA_BULK_REJECT' :
-                        'PLANILLA_BULK_DELETE'
-    await logBulk(
-      auditAction as any,
-      session,
-      'MovilidadPlanilla',
-      planillaIds,
-      request,
-      { action, affected: result.affected, comentarios }
-    )
+    const auditAction =
+      action === 'APROBAR'
+        ? 'PLANILLA_BULK_APPROVE'
+        : action === 'RECHAZAR'
+          ? 'PLANILLA_BULK_REJECT'
+          : 'PLANILLA_BULK_DELETE'
+    await logBulk(auditAction as any, session, 'MovilidadPlanilla', planillaIds, request, {
+      action,
+      affected: result.affected,
+      comentarios,
+    })
 
     return NextResponse.json({
       success: true,
       ...result,
     })
-  } catch (error: any) {
-    console.error('Bulk planillas action error:', error)
-    return NextResponse.json(
-      { error: error.message || 'Error al realizar la acción' },
-      { status: 500 }
-    )
+  } catch (error) {
+    return ApiError.handle(error, 'planillas-movilidad/bulk-actions', 'Error al realizar la acción')
   }
 }

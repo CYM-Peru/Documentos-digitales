@@ -1,5 +1,8 @@
 import nodemailer from 'nodemailer'
 import { prisma } from '@/lib/prisma'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('AlertSystem')
 
 /**
  * Configuración del sistema de alertas
@@ -82,16 +85,14 @@ export class AlertSystem {
         rucEmisor: inv.rucEmisor!,
         razonSocialEmisor: inv.razonSocialEmisor || undefined,
         serieNumero: inv.serieNumero!,
-        totalAmount: inv.totalAmount || 0,
+        totalAmount: Number(inv.totalAmount || 0),
         invoiceDate: inv.invoiceDate || undefined,
         createdAt: inv.createdAt,
-        daysSinceCreated: Math.floor(
-          (Date.now() - inv.createdAt.getTime()) / (1000 * 60 * 60 * 24)
-        ),
+        daysSinceCreated: Math.floor((Date.now() - inv.createdAt.getTime()) / (1000 * 60 * 60 * 24)),
         emailSent: false, // FUTURE: Agregar campo emailXmlSolicitado en Invoice para tracking
       }))
     } catch (error) {
-      console.error('❌ Error buscando facturas sin XML:', error)
+      log.error('Error buscando facturas sin XML', error)
       return []
     }
   }
@@ -99,12 +100,9 @@ export class AlertSystem {
   /**
    * Envía email automático al proveedor solicitando el XML
    */
-  async sendProviderEmail(
-    invoice: MissingXmlInvoice,
-    proveedorEmail: string
-  ): Promise<boolean> {
+  async sendProviderEmail(invoice: MissingXmlInvoice, proveedorEmail: string): Promise<boolean> {
     if (!this.config.smtpHost || !this.config.smtpUser || !this.config.smtpPass) {
-      console.log('⚠️ SMTP no configurado, no se puede enviar email')
+      log.warn('SMTP no configurado, no se puede enviar email')
       return false
     }
 
@@ -128,10 +126,10 @@ export class AlertSystem {
         html: emailBody,
       })
 
-      console.log(`✅ Email enviado a ${proveedorEmail} - Factura ${invoice.serieNumero}`)
+      log.info(`Email enviado a ${proveedorEmail} - Factura ${invoice.serieNumero}`)
       return true
     } catch (error: any) {
-      console.error(`❌ Error enviando email a ${proveedorEmail}:`, error.message)
+      log.error(`Error enviando email a ${proveedorEmail}`, error)
       return false
     }
   }
@@ -146,10 +144,7 @@ export class AlertSystem {
         .replace('{serieNumero}', invoice.serieNumero)
         .replace('{razonSocial}', invoice.razonSocialEmisor || 'Estimado proveedor')
         .replace('{monto}', `S/ ${invoice.totalAmount.toFixed(2)}`)
-        .replace(
-          '{fecha}',
-          invoice.invoiceDate?.toLocaleDateString('es-PE') || 'No especificada'
-        )
+        .replace('{fecha}', invoice.invoiceDate?.toLocaleDateString('es-PE') || 'No especificada')
     }
 
     // Template por defecto
@@ -256,10 +251,10 @@ export class AlertSystem {
         body: JSON.stringify(message),
       })
 
-      console.log('✅ Alerta enviada a Slack')
+      log.info('Alerta enviada a Slack')
       return true
     } catch (error) {
-      console.error('❌ Error enviando alerta a Slack:', error)
+      log.error('Error enviando alerta a Slack', error)
       return false
     }
   }

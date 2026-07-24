@@ -1,3 +1,7 @@
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('N8nService')
+
 interface N8nWebhookData {
   invoiceId: string
   organizationId: string
@@ -36,7 +40,7 @@ export class N8nService {
       const result = await response.json()
       return result.executionId || null
     } catch (error) {
-      console.error('Error sending to n8n webhook:', error)
+      log.error('Error sending to n8n webhook', error)
       return null
     }
   }
@@ -55,7 +59,7 @@ export class N8nService {
         }),
       })
     } catch (error) {
-      console.error('Error sending failure to n8n webhook:', error)
+      log.error('Error sending failure to n8n webhook', error)
     }
   }
 }

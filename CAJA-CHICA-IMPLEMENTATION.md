@@ -69,10 +69,10 @@ Flujo:
 
 ```typescript
 if (invoice.tipoOperacion === 'CAJA_CHICA') {
-  console.log('💰 SQL Server - Insertando en CntCtaCajaChicaDocumentosIA')
+  console.log('SQL Server - Insertando en CntCtaCajaChicaDocumentosIA')
   rowsInserted = await sqlService.insertCajaChicaInvoice(invoiceData)
 } else {
-  console.log('📋 SQL Server - Insertando en CntCtaRendicionDocumentosIA')
+  console.log('SQL Server - Insertando en CntCtaRendicionDocumentosIA')
   rowsInserted = await sqlService.insertInvoice(invoiceData)
 }
 ```
@@ -108,12 +108,12 @@ const endpoint = operationType === 'CAJA_CHICA'
 **Para Caja Chica:**
 - Consulta `/api/cajas-chicas`
 - Transforma `NroCajaChica` → `NroRend` (para reusar el mismo componente de UI)
-- Muestra: "💰 X cajas chicas pendientes cargadas"
+- Muestra: "X cajas chicas pendientes cargadas"
 
 **Para Rendición:**
 - Consulta `/api/rendiciones`
 - Usa directamente `NroRend`
-- Muestra: "📋 X rendiciones pendientes cargadas"
+- Muestra: "X rendiciones pendientes cargadas"
 
 #### useEffect actualizado:
 
@@ -121,13 +121,13 @@ const endpoint = operationType === 'CAJA_CHICA'
 useEffect(() => {
   if (status === 'authenticated' && operationType) {
     loadInvoices()
-    loadRendiciones() // ✅ Recarga cajas chicas/rendiciones al cambiar tipo
+    loadRendiciones() // Recarga cajas chicas/rendiciones al cambiar tipo
   }
 }, [userFilter, operationType])
 ```
 
 **Resultado:**
-- Al cambiar de Rendición ↔ Caja Chica, se recargan automáticamente las opciones del selector
+- Al cambiar de Rendición Caja Chica, se recargan automáticamente las opciones del selector
 
 ---
 
@@ -184,7 +184,7 @@ ORDER BY NroCajaChica DESC
 
 ```
 1. Usuario entra al sistema
-2. Selecciona "💰 Caja Chica" en /select-operation
+2. Selecciona "Caja Chica" en /select-operation
 3. Sistema guarda en sessionStorage: operationType = 'CAJA_CHICA'
 4. Frontend carga automáticamente:
    - GET /api/cajas-chicas
@@ -202,15 +202,15 @@ ORDER BY NroCajaChica DESC
    - Detecta: tipoOperacion = 'CAJA_CHICA'
    - Inserta en: CntCtaCajaChicaDocumentosIA
    - Con: NroCajaChica = 1001
-5. ✅ Factura guardada en SQL Server (tabla de Caja Chica)
+5. Factura guardada en SQL Server (tabla de Caja Chica)
 ```
 
 ### Escenario 3: Usuario cambia de tipo
 
 ```
 1. Usuario está en Rendición
-2. Click en botón "📋 Rendición" → Redirige a /select-operation
-3. Selecciona "💰 Caja Chica"
+2. Click en botón "Rendición" → Redirige a /select-operation
+3. Selecciona "Caja Chica"
 4. Sistema automáticamente:
    - Recarga cajas chicas pendientes
    - Actualiza selector con nuevas opciones
@@ -225,14 +225,14 @@ ORDER BY NroCajaChica DESC
 
 ```bash
 cd /opt/invoice-system
-npx tsc --noEmit  # ✅ Sin errores
-npm run build     # ✅ Build exitoso
+npx tsc --noEmit  # Sin errores
+npm run build     # Build exitoso
 ```
 
 ### 2. Endpoint API disponible
 
 ```
-Route: /api/cajas-chicas  ✅ Registrado
+Route: /api/cajas-chicas  Registrado
 Method: GET
 Auth: Required
 ```
@@ -268,7 +268,7 @@ fetch('/api/cajas-chicas')
 ### 2. Probar flujo completo
 
 1. Entrar al sistema
-2. Seleccionar "💰 Caja Chica"
+2. Seleccionar "Caja Chica"
 3. Verificar que el selector muestre las cajas chicas del usuario
 4. Capturar una factura
 5. Seleccionar caja chica
@@ -290,10 +290,10 @@ GROUP BY NroCajaChica
 
 ## Archivos Modificados
 
-1. ✅ `src/services/sqlserver.ts` - Nuevos métodos y interfaces
-2. ✅ `src/app/api/cajas-chicas/route.ts` - Nuevo endpoint (creado)
-3. ✅ `src/app/api/invoices/upload/route.ts` - Lógica condicional
-4. ✅ `src/app/page.tsx` - Frontend adaptado
+1. `src/services/sqlserver.ts` - Nuevos métodos y interfaces
+2. `src/app/api/cajas-chicas/route.ts` - Nuevo endpoint (creado)
+3. `src/app/api/invoices/upload/route.ts` - Lógica condicional
+4. `src/app/page.tsx` - Frontend adaptado
 
 ---
 
@@ -321,7 +321,7 @@ async getCajasChicasPendientes(codUserAsg: string): Promise<CajaChicaPendiente[]
     .input('CodUserAsg', sql.VarChar(50), codUserAsg)
     .query(`
       SELECT CodUserAsg, CodEstado, NroCajaChica
-      FROM AZALEIAPERU.DBO.CntCtaCajaChica  -- 👈 Cambiar si es necesario
+      FROM AZALEIAPERU.DBO.CntCtaCajaChica  -- Cambiar si es necesario
       WHERE CodEstado = '00'
         AND YEAR(FCHREG) >= 2025
         AND CodUserAsg = @CodUserAsg
@@ -334,7 +334,7 @@ async getCajasChicasPendientes(codUserAsg: string): Promise<CajaChicaPendiente[]
 
 ## Resumen Final
 
-✅ **Sistema de Caja Chica completamente funcional**
+**Sistema de Caja Chica completamente funcional**
 
 - Los usuarios pueden ver sus cajas chicas asignadas (Estado '00')
 - Las facturas se insertan en `CntCtaCajaChicaDocumentosIA`
@@ -342,4 +342,4 @@ async getCajasChicasPendientes(codUserAsg: string): Promise<CajaChicaPendiente[]
 - Frontend actualizado automáticamente al cambiar tipo de operación
 - Build y deploy exitosos
 
-**Todo está listo para usar!** 🚀
+**Todo está listo para usar!**

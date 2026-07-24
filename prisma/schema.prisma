@@ -1,6 +1,3 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
 generator client {
   provider        = "prisma-client-js"
   previewFeatures = ["multiSchema"]
@@ -13,16 +10,555 @@ datasource db {
   schemas   = ["invoice_system"]
 }
 
+model Sede {
+  id                 String                  @id @default(cuid())
+  nombre             String                  @unique
+  codigo             String                  @unique
+  activa             Boolean                 @default(true)
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+  codLocal           String?
+  tipo               TipoSede                @default(SEDE_PRINCIPAL)
+  notificationConfig SedeNotificationConfig?
+  users              User[]
+
+  @@map("sedes")
+  @@schema("invoice_system")
+}
+
+model Organization {
+  id                 String                   @id @default(cuid())
+  name               String
+  slug               String                   @unique
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
+  active             Boolean                  @default(true)
+  gastosReparables   GastoReparablePlanilla[]
+  invoices           Invoice[]
+  planillasMovilidad MovilidadPlanilla[]
+  settings           OrganizationSettings?
+  users              User[]
+
+  @@map("organizations")
+  @@schema("invoice_system")
+}
+
+model User {
+  id                        String                   @id @default(cuid())
+  email                     String                   @unique
+  name                      String?
+  passwordHash              String?
+  role                      UserRole                 @default(USER_L1)
+  organizationId            String
+  createdAt                 DateTime                 @default(now())
+  updatedAt                 DateTime                 @updatedAt
+  active                    Boolean                  @default(true)
+  phone                     String?
+  username                  String?                  @unique
+  modulosPermitidos         String[]                 @default(["PLANILLAS"])
+  sedeId                    String?
+  // Sedes ADICIONALES que el usuario puede VER en solo-lectura, aparte de su sedeId.
+  // No otorgan aprobación: la aprobación queda atada al sedeId propio + rol.
+  // Ej.: Amanda/Nathalia (sede Arica) con viewSedeIds=[Chilca] → ven Chilca pero solo aprueban Arica.
+  viewSedeIds               String[]                 @default([])
+  cargo                     String?
+  dni                       String?
+  notifyOnApproval          Boolean?
+  notifyOnNew               Boolean?
+  notifyOnRejection         Boolean?
+  gastosReparablesAprobados GastoReparablePlanilla[] @relation("AprobadorGastosReparables")
+  gastosReparablesCreados   GastoReparablePlanilla[]
+  invoices                  Invoice[]
+  planillasAprobadas        MovilidadPlanilla[]      @relation("AprobadorPlanillas")
+  planillasCreadas          MovilidadPlanilla[]
+  saldoCajaChica            SaldoCajaChica?
+  movimientosRealizados     MovimientoSaldo[]        @relation("RealizadoPorMovimientos")
+  passwordResetTokens       PasswordResetToken[]
+  organization              Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sede                      Sede?                    @relation(fields: [sedeId], references: [id])
+
+  @@index([organizationId])
+  @@index([sedeId])
+  @@map("users")
+  @@schema("invoice_system")
+}
+
+model OrganizationSettings {
+  id                      String       @id @default(cuid())
+  organizationId          String       @unique
+  awsAccessKey            String?
+  awsSecretKey            String?
+  awsRegion               String?      @default("us-east-1")
+  googleServiceAccount    String?
+  googleSheetsId          String?
+  googleDriveFolderId     String?
+  n8nWebhookUrl           String?
+  ocrProvider             OCRProvider  @default(GEMINI_VISION)
+  emailNotifications      Boolean      @default(true)
+  webhookNotifications    Boolean      @default(false)
+  createdAt               DateTime     @default(now())
+  updatedAt               DateTime     @updatedAt
+  geminiApiKey            String?
+  geminiModel             String?      @default("gemini-2.0-flash-exp")
+  geminiPrompt            String?
+  sunatClientId           String?
+  sunatClientSecret       String?
+  sunatEnabled            Boolean      @default(false)
+  sunatRuc                String?
+  sqlServerDatabase       String?
+  sqlServerEnabled        Boolean      @default(false)
+  sqlServerEncrypt        Boolean      @default(false)
+  sqlServerHost           String?
+  sqlServerPassword       String?
+  sqlServerPort           Int?         @default(1433)
+  sqlServerTrustCert      Boolean      @default(true)
+  sqlServerUser           String?
+  alertAutoEmailProvider  Boolean      @default(true)
+  alertEmailTemplate      String?
+  alertMissingXmlDays     Int?         @default(3)
+  alertNotifyUsers        String?
+  alertSlackWebhook       String?
+  alertTeamsWebhook       String?
+  alertsEnabled           Boolean      @default(true)
+  emailAutoProcess        Boolean      @default(true)
+  emailCheckInterval      Int?         @default(15)
+  emailDeleteAfter        Boolean      @default(false)
+  emailFolder             String?      @default("INBOX")
+  emailFromBlacklist      String?
+  emailFromWhitelist      String?
+  emailHost               String?
+  emailMarkAsRead         Boolean      @default(true)
+  emailMonitorEnabled     Boolean      @default(false)
+  emailMonitorType        String?      @default("imap")
+  emailOauth2AccessToken  String?
+  emailOauth2ClientId     String?
+  emailOauth2ClientSecret String?
+  emailOauth2RefreshToken String?
+  emailOauth2TokenExpiry  DateTime?
+  emailPassword           String?
+  emailPort               Int?         @default(993)
+  emailSubjectKeywords    String?      @default("factura,comprobante,invoice,boleta,nota de crédito")
+  emailUseSsl             Boolean      @default(true)
+  emailUsername           String?
+  providerEmailEnabled    Boolean      @default(false)
+  providerEmailFrom       String?
+  providerEmailSmtpHost   String?
+  providerEmailSmtpPass   String?
+  providerEmailSmtpPort   Int?         @default(587)
+  providerEmailSmtpSsl    Boolean      @default(true)
+  providerEmailSmtpUser   String?
+  providerEmailSubject    String?      @default("Solicitud de XML - Factura Electrónica")
+  sunatAutoCheckEnabled   Boolean      @default(false)
+  sunatAutoCheckInterval  Int?         @default(1440)
+  sunatAutoCheckLastRun   DateTime?
+  sunatCheckDaysBack      Int?         @default(7)
+  organization            Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("organization_settings")
+  @@schema("invoice_system")
+}
+
+model Invoice {
+  id                       String        @id @default(cuid())
+  organizationId           String
+  userId                   String
+  imageUrl                 String
+  imageName                String
+  imageSize                Int?
+  ocrData                  Json?
+  rawOcrResponse           Json?
+  vendorName               String?
+  invoiceNumber            String?
+  invoiceDate              DateTime?
+  totalAmount              Decimal?      @db.Decimal(12, 2)
+  currency                 String?
+  taxAmount                Decimal?      @db.Decimal(12, 2)
+  status                   InvoiceStatus @default(PENDING)
+  errorMessage             String?
+  googleSheetsRowId        Int?
+  n8nExecutionId           String?
+  createdAt                DateTime      @default(now())
+  updatedAt                DateTime      @updatedAt
+  dniReceptor              String?
+  domicilioFiscalEmisor    String?
+  igvMonto                 Decimal?      @db.Decimal(12, 2)
+  igvTasa                  Decimal?      @db.Decimal(5, 2)
+  razonSocialEmisor        String?
+  razonSocialReceptor      String?
+  rucEmisor                String?
+  rucReceptor              String?
+  serieNumero              String?
+  subtotal                 Decimal?      @db.Decimal(12, 2)
+  documentType             String?
+  documentTypeCode         String?
+  sunatEstadoCp            String?
+  sunatEstadoRuc           String?
+  sunatObservaciones       Json?
+  sunatVerified            Boolean?
+  sunatVerifiedAt          DateTime?
+  thumbnailUrl             String?
+  duplicateDetectionMethod String?
+  duplicateOfId            String?
+  isDuplicate              Boolean       @default(false)
+  qrCode                   String?
+  qrCodeHash               String?
+  sunatRetries             Int?          @default(0)
+  nroRendicion             String?
+  tipoOperacion            OperationType @default(RENDICION)
+  codLocal                 String?
+  anotacionManuscrita      String?
+  conceptoGasto            String?
+  glosaEditada             String?
+  resumenItems             String?
+  observacion              String?
+  imageRotation            Int?          @default(0)
+  // ── Nota de Crédito (NDC) ────────────────────────────────────────────────
+  // isCreditNote: marca el documento como una NDC aplicada (entra directo, sin aprobación).
+  // appliesToInvoiceId: factura/documento de ESTA misma rendición/caja a la que la NDC resta su monto.
+  // La self-relation usa ON DELETE SET NULL: si se borra la factura destino, la NDC NO se borra.
+  isCreditNote             Boolean       @default(false)
+  appliesToInvoiceId       String?
+  appliesToInvoice         Invoice?      @relation("CreditNoteApplication", fields: [appliesToInvoiceId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  creditNotes              Invoice[]     @relation("CreditNoteApplication")
+  organization             Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user                     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+  @@index([qrCodeHash])
+  @@index([rucEmisor, serieNumero])
+  @@index([isDuplicate])
+  @@index([tipoOperacion])
+  @@index([nroRendicion])
+  @@index([appliesToInvoiceId])
+  @@index([isCreditNote])
+  @@map("invoices")
+  @@schema("invoice_system")
+}
+
+model ApiKey {
+  id        String    @id @default(cuid())
+  key       String    @unique
+  name      String
+  orgId     String
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  expiresAt DateTime?
+
+  @@index([key])
+  @@index([orgId])
+  @@map("api_keys")
+  @@schema("invoice_system")
+}
+
+model MovilidadPlanilla {
+  id                    String           @id @default(cuid())
+  organizationId        String
+  userId                String
+  nroPlanilla           String?
+  razonSocial           String?
+  ruc                   String?
+  periodo               String?
+  fechaEmision          DateTime?
+  nombresApellidos      String
+  cargo                 String
+  dni                   String
+  centroCosto           String?
+  totalViaje            Decimal          @default(0) @db.Decimal(12, 2)
+  totalDia              Decimal          @default(0) @db.Decimal(12, 2)
+  totalGeneral          Decimal          @default(0) @db.Decimal(12, 2)
+  tipoOperacion         OperationType?
+  nroRendicion          String?
+  nroCajaChica          String?
+  estadoAprobacion      AprobacionEstado @default(PENDIENTE_APROBACION)
+  aprobadoPorId         String?
+  aprobadoEn            DateTime?
+  comentariosAprobacion String?
+  imageUrl              String?
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+  aplicadaEn            DateTime?
+  camposConError        Json?
+  gastos                MovilidadGasto[]
+  aprobadoPor           User?            @relation("AprobadorPlanillas", fields: [aprobadoPorId], references: [id])
+  organization          Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user                  User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([userId])
+  @@index([estadoAprobacion])
+  @@index([aprobadoPorId])
+  @@index([createdAt])
+  @@index([tipoOperacion])
+  @@index([periodo])
+  @@map("movilidad_planillas")
+  @@schema("invoice_system")
+}
+
+model MovilidadGasto {
+  id         Int               @id @default(autoincrement())
+  planillaId String
+  dia        Int?
+  mes        Int?
+  anio       Int?
+  fechaGasto DateTime?
+  motivo     String?
+  origen     String?
+  destino    String?
+  montoViaje Decimal           @default(0) @db.Decimal(12, 2)
+  montoDia   Decimal           @default(0) @db.Decimal(12, 2)
+  createdAt  DateTime          @default(now())
+  planilla   MovilidadPlanilla @relation(fields: [planillaId], references: [id], onDelete: Cascade)
+
+  @@index([planillaId])
+  @@map("movilidad_gastos")
+  @@schema("invoice_system")
+}
+
+model NotificationSettings {
+  id                        String    @id @default(cuid())
+  notificationTime          String    @default("09:00")
+  enabled                   Boolean   @default(true)
+  lastSentAt                DateTime?
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
+  approverEmails            String?
+  emailFrom                 String?
+  notifyDailySummary        Boolean   @default(true)
+  notifyOnApproval          Boolean   @default(true)
+  notifyOnNewPlanilla       Boolean   @default(true)
+  notifyOnRejection         Boolean   @default(true)
+  smtpHost                  String?
+  smtpPass                  String?
+  smtpPort                  Int?      @default(587)
+  smtpSecure                Boolean   @default(false)
+  smtpUser                  String?
+  whatsappApiKey            String?
+  whatsappApiUrl            String?
+  whatsappEnabled           Boolean   @default(false)
+  whatsappInstanceName      String?
+  msgGastoReparableApproved String?
+  msgGastoReparableRejected String?
+  msgNewGastoReparable      String?
+  msgNewPlanilla            String?
+  msgPlanillaApproved       String?
+  msgPlanillaRejected       String?
+
+  @@map("notification_settings")
+  @@schema("invoice_system")
+}
+
+model PlanillaCorrelativo {
+  id           String   @id @default(cuid())
+  serie        String   @unique
+  ultimoNumero Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("planilla_correlativos")
+  @@schema("invoice_system")
+}
+
+model GastoReparablePlanilla {
+  id                    String               @id @default(cuid())
+  organizationId        String
+  userId                String
+  nroPlanilla           String?
+  razonSocial           String?              @default("CALZADOS AZALEIA PERU S.A.")
+  ruc                   String?              @default("20374412524")
+  periodo               String?
+  fechaEmision          DateTime?
+  nombresApellidos      String
+  cargo                 String
+  dni                   String
+  centroCosto           String?
+  totalGeneral          Decimal              @default(0) @db.Decimal(12, 2)
+  estadoAprobacion      AprobacionEstado     @default(PENDIENTE_APROBACION)
+  aprobadoPorId         String?
+  aprobadoEn            DateTime?
+  comentariosAprobacion String?
+  camposConError        Json?
+  imageUrl              String?
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  nroCajaChica          String?
+  nroRendicion          String?
+  tipoOperacion         OperationType?
+  items                 GastoReparableItem[]
+  aprobadoPor           User?                @relation("AprobadorGastosReparables", fields: [aprobadoPorId], references: [id])
+  organization          Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user                  User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([userId])
+  @@index([estadoAprobacion])
+  @@index([aprobadoPorId])
+  @@index([createdAt])
+  @@index([tipoOperacion])
+  @@index([periodo])
+  @@map("gasto_reparable_planillas")
+  @@schema("invoice_system")
+}
+
+model GastoReparableItem {
+  id         Int                    @id @default(autoincrement())
+  planillaId String
+  dia        Int?
+  mes        Int?
+  anio       Int?
+  fechaGasto DateTime?
+  tipoDoc    String?
+  concepto   String?
+  tipoGasto  String?
+  importe    Decimal                @default(0) @db.Decimal(12, 2)
+  createdAt  DateTime               @default(now())
+  planilla   GastoReparablePlanilla @relation(fields: [planillaId], references: [id], onDelete: Cascade)
+
+  @@index([planillaId])
+  @@map("gasto_reparable_items")
+  @@schema("invoice_system")
+}
+
+model GastoReparableCorrelativo {
+  id           String   @id @default(cuid())
+  serie        String   @unique
+  ultimoNumero Int      @default(100000)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("gasto_reparable_correlativos")
+  @@schema("invoice_system")
+}
+
+model SedeNotificationConfig {
+  id             String   @id @default(cuid())
+  sedeId         String   @unique
+  approverEmails String?
+  approverPhones String?
+  overrideGlobal Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  sede           Sede     @relation(fields: [sedeId], references: [id], onDelete: Cascade)
+
+  @@map("sede_notification_configs")
+  @@schema("invoice_system")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  token     String    @unique
+  expiresAt DateTime
+  used      Boolean   @default(false)
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([token])
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("password_reset_tokens")
+  @@schema("invoice_system")
+}
+
+model SaldoCajaChica {
+  id                  String            @id @default(cuid())
+  userId              String            @unique
+  montoAsignado       Decimal           @default(0) @db.Decimal(12, 2)
+  saldoActual         Decimal           @default(0) @db.Decimal(12, 2)
+  nombreTienda        String?
+  codLocal            String?
+  asignadoPorId       String?
+  fechaAsignacion     DateTime          @default(now())
+  ultimaActualizacion DateTime          @updatedAt
+  activo              Boolean           @default(true)
+  movimientos         MovimientoSaldo[]
+  user                User              @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([activo])
+  @@map("saldo_caja_chica")
+  @@schema("invoice_system")
+}
+
+model MovimientoSaldo {
+  id             String              @id @default(cuid())
+  saldoId        String
+  tipo           TipoMovimientoSaldo
+  monto          Decimal             @db.Decimal(12, 2)
+  saldoAnterior  Decimal             @db.Decimal(12, 2)
+  saldoNuevo     Decimal             @db.Decimal(12, 2)
+  referenciaId   String?
+  referenciaTipo String?
+  descripcion    String?
+  realizadoPorId String?
+  createdAt      DateTime            @default(now())
+  saldo          SaldoCajaChica      @relation(fields: [saldoId], references: [id])
+  realizadoPor   User?               @relation("RealizadoPorMovimientos", fields: [realizadoPorId], references: [id], onDelete: SetNull)
+
+  @@index([saldoId])
+  @@index([createdAt])
+  @@index([referenciaId])
+  @@map("movimientos_saldo")
+  @@schema("invoice_system")
+}
+
+model QuickActionToken {
+  id           String   @id @default(cuid())
+  token        String   @unique
+  planillaId   String
+  planillaType String
+  action       String
+  approverId   String
+  used         Boolean  @default(false)
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  @@index([token])
+  @@index([planillaId])
+  @@index([expiresAt])
+  @@map("quick_action_tokens")
+  @@schema("invoice_system")
+}
+
+model AuditLog {
+  id             String      @id @default(cuid())
+  action         AuditAction
+  userId         String?
+  userEmail      String?
+  userRole       String?
+  organizationId String?
+  targetType     String?
+  targetId       String?
+  details        Json?
+  ipAddress      String?
+  userAgent      String?
+  success        Boolean     @default(true)
+  errorMessage   String?
+  createdAt      DateTime    @default(now())
+
+  @@index([userId])
+  @@index([action])
+  @@index([targetType, targetId])
+  @@index([organizationId])
+  @@index([createdAt])
+  @@map("audit_logs")
+  @@schema("invoice_system")
+}
+
 enum UserRole {
   SUPER_ADMIN
   ORG_ADMIN
-  USER_L1         // Usuario básico: solo planillas movilidad y gastos reparables
-  USER_L1_TIENDAS // Usuario tiendas: planillas movilidad + caja chica con saldo asignado
-  USER_L2         // Usuario intermedio: rendiciones, cajas chicas, planillas
-  USER_L3         // Asesor L3: planillas con selección de destino (rendición o caja chica)
-  VERIFICADOR     // Asocia planillas aprobadas a caja chica (filtrado por CodLocal)
-  APROBADOR       // Aprueba planillas (Amanda Arroyo, Nathalia Benites)
-  STAFF           // Ve todo pero no aprueba
+  USER_L1
+  USER_L2
+  VERIFICADOR
+  APROBADOR
+  STAFF
+  USER_L3
+  USER_L1_TIENDAS
+  SUPERVISOR_TIENDAS
 
   @@schema("invoice_system")
 }
@@ -53,6 +589,13 @@ enum AprobacionEstado {
   @@schema("invoice_system")
 }
 
+enum TipoSede {
+  SEDE_PRINCIPAL
+  TIENDA
+
+  @@schema("invoice_system")
+}
+
 enum OCRProvider {
   AWS_TEXTRACT
   GOOGLE_VISION
@@ -62,623 +605,26 @@ enum OCRProvider {
   @@schema("invoice_system")
 }
 
-model Sede {
-  id        String   @id @default(cuid())
-  nombre    String   @unique
-  codigo    String   @unique
-  codLocal  String?  // CodLocal para SQL Server (1=Arica, 11=Lurín, etc.)
-  activa    Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  users     User[]
-
-  @@map("sedes")
-  @@schema("invoice_system")
-}
-
-model Organization {
-  id        String   @id @default(cuid())
-  name      String
-  slug      String   @unique
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  active    Boolean  @default(true)
-
-  users    User[]
-  invoices Invoice[]
-  settings OrganizationSettings?
-  planillasMovilidad MovilidadPlanilla[]
-  gastosReparables GastoReparablePlanilla[]
-
-  @@map("organizations")
-  @@schema("invoice_system")
-}
-
-model User {
-  id             String   @id @default(cuid())
-  email          String   @unique
-  username       String?  @unique // Usuario para login (ej: AARROYO) - case insensitive en auth
-  name           String?
-  phone          String?  // Número de WhatsApp para notificaciones (formato: 51999999999)
-  dni            String?  // DNI del usuario para autocompletar en formularios
-  cargo          String?  // Cargo del usuario para autocompletar en formularios
-  passwordHash   String?
-  role           UserRole @default(USER_L1)
-  organizationId String
-  sedeId         String?  // Sede del usuario (Arica, Lurín, etc.)
-  modulosPermitidos String[] @default(["PLANILLAS"]) // Módulos que puede ver: PLANILLAS, RENDICIONES, CAJAS_CHICAS
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
-  active         Boolean  @default(true)
-
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  sede         Sede?        @relation(fields: [sedeId], references: [id])
-  invoices     Invoice[]
-  planillasCreadas MovilidadPlanilla[]
-  planillasAprobadas MovilidadPlanilla[] @relation("AprobadorPlanillas")
-  gastosReparablesCreados GastoReparablePlanilla[]
-  gastosReparablesAprobados GastoReparablePlanilla[] @relation("AprobadorGastosReparables")
-  saldoCajaChica SaldoCajaChica? // Saldo asignado para usuarios de tiendas
-
-  @@index([organizationId])
-  @@index([sedeId])
-  @@map("users")
-  @@schema("invoice_system")
-}
-
-model OrganizationSettings {
-  id             String       @id @default(cuid())
-  organizationId String       @unique
-
-  // AWS Textract Settings (encrypted)
-  awsAccessKey      String?
-  awsSecretKey      String? // Encrypted
-  awsRegion         String?  @default("us-east-1")
-
-  // Google Settings (encrypted)
-  googleServiceAccount String? // Encrypted JSON
-  googleSheetsId       String?
-  googleDriveFolderId  String?
-
-  // Google Gemini AI (encrypted)
-  geminiApiKey String? // Encrypted
-  geminiModel  String? @default("gemini-2.0-flash-exp")
-  geminiPrompt String? @db.Text // Custom prompt for invoice analysis
-
-  // SUNAT API Settings (encrypted)
-  sunatClientId     String? // Encrypted - Client ID de SUNAT
-  sunatClientSecret String? // Encrypted - Client Secret de SUNAT
-  sunatRuc          String? // RUC de la empresa que consulta
-  sunatEnabled      Boolean @default(false) // Activar/desactivar validación SUNAT
-
-  // n8n Integration
-  n8nWebhookUrl String?
-
-  // SQL Server Integration (encrypted)
-  sqlServerEnabled Boolean @default(false) // Activar/desactivar exportación a SQL Server
-  sqlServerHost    String? // Encrypted - Servidor SQL Server (localhost o IP)
-  sqlServerPort    Int?    @default(1433)
-  sqlServerDatabase String? // Nombre de la base de datos
-  sqlServerUser    String? // Encrypted - Usuario SQL Server
-  sqlServerPassword String? // Encrypted - Contraseña SQL Server
-  sqlServerEncrypt Boolean @default(false) // SSL/TLS: false para SQL Server local, true para Azure SQL
-  sqlServerTrustCert Boolean @default(true) // Trust server certificate: true para SQL Server local
-
-  // OCR Provider
-  ocrProvider OCRProvider @default(GEMINI_VISION)
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // SISTEMA DE DETECCIÓN AUTOMÁTICA DE FACTURAS
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  // Monitor de Email - Detección automática de facturas en correo
-  emailMonitorEnabled Boolean @default(false) // Activar/desactivar monitoreo de email
-  emailMonitorType    String? @default("imap") // "imap" | "oauth2_gmail" | "oauth2_outlook"
-  emailHost           String? // Encrypted - Servidor IMAP (imap.gmail.com, outlook.office365.com)
-  emailPort           Int?    @default(993) // Puerto IMAP (993 con SSL, 143 sin SSL)
-  emailUsername       String? // Encrypted - Email para monitorear
-  emailPassword       String? // Encrypted - Contraseña o App Password
-  emailUseSsl         Boolean @default(true) // Usar SSL/TLS
-  emailFolder         String? @default("INBOX") // Carpeta a monitorear
-  emailCheckInterval  Int?    @default(15) // Intervalo de revisión en minutos (15, 30, 60)
-
-  // Filtros de Email - Configuración de detección
-  emailSubjectKeywords String? @default("factura,comprobante,invoice,boleta,nota de crédito") // Palabras clave en asunto (separadas por coma)
-  emailFromWhitelist   String? // Emails permitidos (separados por coma) - opcional
-  emailFromBlacklist   String? // Emails bloqueados (separados por coma) - opcional
-  emailAutoProcess     Boolean @default(true) // Procesar automáticamente XMLs detectados
-  emailDeleteAfter     Boolean @default(false) // Eliminar email después de procesar
-  emailMarkAsRead      Boolean @default(true) // Marcar email como leído después de procesar
-
-  // OAuth2 Credentials (para Gmail/Outlook) - Encrypted
-  emailOauth2ClientId     String? // Encrypted - OAuth2 Client ID
-  emailOauth2ClientSecret String? // Encrypted - OAuth2 Client Secret
-  emailOauth2RefreshToken String? // Encrypted - OAuth2 Refresh Token
-  emailOauth2AccessToken  String? // Encrypted - OAuth2 Access Token (renovable)
-  emailOauth2TokenExpiry  DateTime? // Expiración del Access Token
-
-  // Consulta Automática SUNAT - Detección de comprobantes recibidos
-  sunatAutoCheckEnabled   Boolean @default(false) // Activar consulta automática de comprobantes
-  sunatAutoCheckInterval  Int?    @default(1440) // Intervalo en minutos (1440 = 1 día)
-  sunatAutoCheckLastRun   DateTime? // Última ejecución de consulta
-  sunatCheckDaysBack      Int?    @default(7) // Días hacia atrás para consultar (7, 15, 30)
-
-  // Sistema de Alertas - Notificaciones automáticas
-  alertsEnabled           Boolean @default(true) // Activar sistema de alertas
-  alertMissingXmlDays     Int?    @default(3) // Días antes de alertar por XML faltante
-  alertAutoEmailProvider  Boolean @default(true) // Enviar email automático a proveedor solicitando XML
-  alertEmailTemplate      String? @db.Text // Template personalizado para emails a proveedores
-  alertNotifyUsers        String? // IDs de usuarios a notificar (separados por coma)
-  alertSlackWebhook       String? // Encrypted - Webhook de Slack para alertas
-  alertTeamsWebhook       String? // Encrypted - Webhook de Microsoft Teams
-
-  // Configuración de Emails Automáticos a Proveedores
-  providerEmailEnabled    Boolean @default(false) // Enviar emails automáticos a proveedores
-  providerEmailFrom       String? // Email remitente (tu empresa)
-  providerEmailSubject    String? @default("Solicitud de XML - Factura Electrónica") // Asunto del email
-  providerEmailSmtpHost   String? // Encrypted - Servidor SMTP (smtp.gmail.com)
-  providerEmailSmtpPort   Int?    @default(587) // Puerto SMTP
-  providerEmailSmtpUser   String? // Encrypted - Usuario SMTP
-  providerEmailSmtpPass   String? // Encrypted - Contraseña SMTP
-  providerEmailSmtpSsl    Boolean @default(true) // Usar SSL/TLS
-
-  // Notifications
-  emailNotifications Boolean @default(true)
-  webhookNotifications Boolean @default(false)
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-
-  @@map("organization_settings")
-  @@schema("invoice_system")
-}
-
-model Invoice {
-  id             String        @id @default(cuid())
-  organizationId String
-  userId         String
-
-  // Image data
-  imageUrl       String
-  thumbnailUrl   String? // Thumbnail pequeño para carga rápida
-  imageName      String
-  imageSize      Int?
-
-  // OCR data
-  ocrData        Json?
-  rawOcrResponse Json?
-
-  // Extracted fields
-  vendorName     String?
-  invoiceNumber  String?
-  invoiceDate    DateTime?
-  totalAmount    Float?
-  currency       String?
-  taxAmount      Float?
-
-  // Campos específicos para facturas peruanas (SUNAT)
-  documentType           String? // Tipo de documento SUNAT (FACTURA, BOLETA, NOTA DE CRÉDITO, etc.)
-  documentTypeCode       String? // Código SUNAT Catálogo 01 (01, 03, 07, 08, 09, etc.)
-  rucEmisor              String? // RUC del emisor (11 dígitos)
-  razonSocialEmisor      String? // Razón social del emisor
-  domicilioFiscalEmisor  String? // Domicilio fiscal del emisor
-  rucReceptor            String? // RUC del cliente/receptor
-  dniReceptor            String? // DNI del cliente/receptor
-  razonSocialReceptor    String? // Nombre/Razón social del receptor
-  serieNumero            String? // Serie y número (ej: F001-00012345)
-  subtotal               Float?  // Valor de venta sin IGV
-  igvTasa                Float?  // Tasa de IGV (ej: 18.0 o 10.0)
-  igvMonto               Float?  // Monto del IGV
-
-  // Código QR (para detección de duplicados y validación 100% precisa)
-  qrCode                 String?  // Contenido del código QR extraído (texto completo)
-  qrCodeHash             String?  // Hash del QR para búsqueda rápida de duplicados
-
-  // Detección de duplicados
-  isDuplicate            Boolean  @default(false)
-  duplicateOfId          String?  // ID de la factura original si es duplicado
-  duplicateDetectionMethod String? // "qr" | "ruc_serie_numero" | "manual"
-
-  // Verificación SUNAT
-  sunatVerified          Boolean? // true=Verificado, false=No válido, null=No verificado
-  sunatEstadoCp          String?  // 0=No existe, 1=Válido, 2=Anulado, 3=Rechazado
-  sunatEstadoRuc         String?  // 00=Activo, 01=Baja provisional, 02=Baja definitiva
-  sunatObservaciones     Json?    // Observaciones de SUNAT
-  sunatVerifiedAt        DateTime? // Fecha de verificación
-  sunatRetries           Int?     @default(0) // Número de reintentos de validación
-
-  // Status
-  status         InvoiceStatus @default(PENDING)
-  errorMessage   String?
-
-  // Integrations
-  googleSheetsRowId Int?
-  n8nExecutionId    String?
-
-  // Gestión y Rendición
-  nroRendicion      String? // Número de rendición (opcional, con alerta si vacío)
-  codLocal          String? // Código de local para cajas chicas
-  tipoOperacion     OperationType @default(RENDICION) // Tipo: RENDICION o CAJA_CHICA
-
-  // Campos adicionales OCR y edición
-  anotacionManuscrita String? // Anotación manuscrita detectada por OCR
-  conceptoGasto       String? // Concepto del gasto extraído o editado
-  glosaEditada        String? // Glosa editada por el usuario
-  resumenItems        String? // Resumen de items de la factura
-  observacion         String? // Observaciones adicionales
-  imageRotation       Int?    @default(0) // Rotación de imagen (0, 90, 180, 270)
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([organizationId])
-  @@index([userId])
-  @@index([status])
-  @@index([createdAt])
-  @@index([qrCodeHash]) // Para búsqueda rápida de duplicados por QR
-  @@index([rucEmisor, serieNumero]) // Para búsqueda de duplicados por RUC+Serie+Número
-  @@index([isDuplicate])
-  @@map("invoices")
-  @@schema("invoice_system")
-}
-
-model ApiKey {
-  id        String   @id @default(cuid())
-  key       String   @unique
-  name      String
-  orgId     String
-  active    Boolean  @default(true)
-  createdAt DateTime @default(now())
-  expiresAt DateTime?
-
-  @@index([key])
-  @@index([orgId])
-  @@map("api_keys")
-  @@schema("invoice_system")
-}
-
-model MovilidadPlanilla {
-  id             String   @id @default(cuid())
-  organizationId String
-  userId         String
-
-  // Datos de la planilla
-  nroPlanilla       String?
-  razonSocial       String?
-  ruc               String?
-  periodo           String?
-  fechaEmision      DateTime?
-
-  // Datos del trabajador
-  nombresApellidos  String
-  cargo             String
-  dni               String
-  centroCosto       String?
-
-  // Totales
-  totalViaje        Float    @default(0)
-  totalDia          Float    @default(0)
-  totalGeneral      Float    @default(0)
-
-  // Tipo de operación y número asignado
-  tipoOperacion     OperationType?
-  nroRendicion      String?
-  nroCajaChica      String?
-
-  // Estado de aprobación
-  estadoAprobacion  AprobacionEstado @default(PENDIENTE_APROBACION)
-  aprobadoPorId     String?
-  aprobadoEn        DateTime?
-  comentariosAprobacion String?
-  camposConError    Json?        // 🆕 Array de campos marcados como erróneos en rechazo
-  aplicadaEn        DateTime?  // 🆕 Fecha en que se aplicó a rendición/caja chica
-
-  // Imagen escaneada (si aplica)
-  imageUrl          String?
-
-  // Metadatos
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
-
-  // Relaciones
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  aprobadoPor  User?        @relation("AprobadorPlanillas", fields: [aprobadoPorId], references: [id])
-  gastos       MovilidadGasto[]
-
-  @@index([organizationId])
-  @@index([userId])
-  @@index([estadoAprobacion])
-  @@index([aprobadoPorId])
-  @@index([createdAt])
-  @@map("movilidad_planillas")
-  @@schema("invoice_system")
-}
-
-model MovilidadGasto {
-  id          Int      @id @default(autoincrement())
-  planillaId  String
-
-  // Fecha del gasto
-  dia         Int?
-  mes         Int?
-  anio        Int?
-  fechaGasto  DateTime?
-
-  // Descripción
-  motivo      String?
-  origen      String?
-  destino     String?
-
-  // Montos
-  montoViaje  Float    @default(0)
-  montoDia    Float    @default(0)
-
-  // Metadatos
-  createdAt   DateTime @default(now())
-
-  // Relación
-  planilla    MovilidadPlanilla @relation(fields: [planillaId], references: [id], onDelete: Cascade)
-
-  @@index([planillaId])
-  @@map("movilidad_gastos")
-  @@schema("invoice_system")
-}
-
-model NotificationSettings {
-  id               String    @id @default(cuid())
-  notificationTime String    @default("09:00") // Hora en formato HH:MM
-  enabled          Boolean   @default(true)
-  lastSentAt       DateTime?
-
-  // Configuración SMTP para emails
-  smtpHost         String?   // smtp.gmail.com, smtp.office365.com, etc.
-  smtpPort         Int?      @default(587)
-  smtpUser         String?   // Email del remitente
-  smtpPass         String?   // Contraseña o App Password
-  smtpSecure       Boolean   @default(false) // true para puerto 465
-  emailFrom        String?   // Nombre del remitente "Sistema Cockpit <noreply@...>"
-
-  // Emails de aprobadores (separados por coma)
-  approverEmails   String?   // "aprobador1@empresa.com,aprobador2@empresa.com"
-
-  // Tipos de notificación habilitados
-  notifyOnNewPlanilla    Boolean @default(true)
-  notifyOnApproval       Boolean @default(true)
-  notifyOnRejection      Boolean @default(true)
-  notifyDailySummary     Boolean @default(true)
-
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
-
-  @@map("notification_settings")
-  @@schema("invoice_system")
-}
-
-// Tabla para correlativos de planillas de movilidad
-// Garantiza números únicos incluso con múltiples usuarios simultáneos
-model PlanillaCorrelativo {
-  id            String   @id @default(cuid())
-  serie         String   @unique // Año: "2025", "2026", etc.
-  ultimoNumero  Int      @default(0) // Último número usado
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-
-  @@map("planilla_correlativos")
-  @@schema("invoice_system")
-}
-
-// ========== GASTOS REPARABLES ==========
-
-model GastoReparablePlanilla {
-  id                String         @id @default(cuid())
-  organizationId    String
-  userId            String
-
-  // Datos de la planilla
-  nroPlanilla       String?
-  razonSocial       String?        @default("CALZADOS AZALEIA PERU S.A.")
-  ruc               String?        @default("20374412524")
-  periodo           String?
-  fechaEmision      DateTime?
-  nombresApellidos  String
-  cargo             String
-  dni               String
-  centroCosto       String?
-
-  // Totales
-  totalGeneral      Float          @default(0)
-
-  // Destino
-  tipoOperacion     OperationType?
-  nroRendicion      String?
-  nroCajaChica      String?
-
-  // Aprobación
-  estadoAprobacion  AprobacionEstado @default(PENDIENTE_APROBACION)
-  aprobadoPorId     String?
-  aprobadoEn        DateTime?
-  comentariosAprobacion String?
-  camposConError    Json?
-
-  // Imagen
-  imageUrl          String?
-
-  // Metadatos
-  createdAt         DateTime       @default(now())
-  updatedAt         DateTime       @updatedAt
-
-  // Relaciones
-  organization      Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  user              User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  aprobadoPor       User?          @relation("AprobadorGastosReparables", fields: [aprobadoPorId], references: [id])
-  items             GastoReparableItem[]
-
-  @@index([organizationId])
-  @@index([userId])
-  @@index([estadoAprobacion])
-  @@index([aprobadoPorId])
-  @@index([createdAt])
-  @@map("gasto_reparable_planillas")
-  @@schema("invoice_system")
-}
-
-model GastoReparableItem {
-  id          Int      @id @default(autoincrement())
-  planillaId  String
-
-  // Fecha del gasto
-  dia         Int?
-  mes         Int?
-  anio        Int?
-  fechaGasto  DateTime?
-
-  // Descripción
-  tipoDoc     String?
-  concepto    String?
-  tipoGasto   String?
-
-  // Monto
-  importe     Float    @default(0)
-
-  // Metadatos
-  createdAt   DateTime @default(now())
-
-  // Relación
-  planilla    GastoReparablePlanilla @relation(fields: [planillaId], references: [id], onDelete: Cascade)
-
-  @@index([planillaId])
-  @@map("gasto_reparable_items")
-  @@schema("invoice_system")
-}
-
-model GastoReparableCorrelativo {
-  id            String   @id @default(cuid())
-  serie         String   @unique
-  ultimoNumero  Int      @default(100000)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-
-  @@map("gasto_reparable_correlativos")
-  @@schema("invoice_system")
-}
-
-// ========== PASSWORD RECOVERY ==========
-
-model PasswordResetToken {
-  id          String   @id @default(cuid())
-  userId      String
-  token       String   @unique // Token único generado (hashed)
-  expiresAt   DateTime // Fecha de expiración del token (15 minutos)
-  used        Boolean  @default(false) // Indica si el token ya fue usado
-  usedAt      DateTime? // Fecha en que se usó el token
-  createdAt   DateTime @default(now())
-
-  @@index([token])
-  @@index([userId])
-  @@index([expiresAt])
-  @@map("password_reset_tokens")
-  @@schema("invoice_system")
-}
-
-// ========== SALDO CAJA CHICA TIENDAS ==========
-
-model SaldoCajaChica {
-  id              String   @id @default(cuid())
-  userId          String   @unique // Relación 1:1 con usuario de tienda
-
-  // Montos
-  montoAsignado   Float    @default(0) // Monto inicial asignado a la tienda
-  saldoActual     Float    @default(0) // Saldo disponible (se descuenta al aprobar)
-
-  // Información de tienda
-  nombreTienda    String?  // Nombre de la tienda para fácil identificación
-  codLocal        String?  // CodLocal de SQL Server
-
-  // Auditoría
-  asignadoPorId   String?  // Usuario que asignó el monto
-  fechaAsignacion DateTime @default(now())
-  ultimaActualizacion DateTime @updatedAt
-
-  // Estado
-  activo          Boolean  @default(true)
-
-  // Relaciones
-  // RESTRICT: No permite borrar usuario si tiene saldo asignado (protege historial financiero)
-  user            User     @relation(fields: [userId], references: [id], onDelete: Restrict)
-  movimientos     MovimientoSaldo[]
-
-  @@index([userId])
-  @@index([activo])
-  @@map("saldo_caja_chica")
-  @@schema("invoice_system")
-}
-
-model MovimientoSaldo {
-  id              String   @id @default(cuid())
-  saldoId         String   // Relación con SaldoCajaChica
-
-  // Tipo de movimiento
-  tipo            TipoMovimientoSaldo
-  monto           Float    // Monto del movimiento (positivo=ingreso, negativo=egreso)
-  saldoAnterior   Float    // Saldo antes del movimiento
-  saldoNuevo      Float    // Saldo después del movimiento
-
-  // Referencia al documento (planilla aprobada)
-  referenciaId    String?  // ID de la planilla de movilidad
-  referenciaTipo  String?  // "PLANILLA_MOVILIDAD" o "FACTURA"
-  descripcion     String?  // Descripción del movimiento
-
-  // Auditoría
-  realizadoPorId  String?  // Usuario que realizó el movimiento (aprobador)
-  createdAt       DateTime @default(now())
-
-  // Relaciones
-  // RESTRICT: No permite borrar saldo si tiene movimientos (protege auditoría)
-  saldo           SaldoCajaChica @relation(fields: [saldoId], references: [id], onDelete: Restrict)
-
-  @@index([saldoId])
-  @@index([createdAt])
-  @@index([referenciaId])
-  @@map("movimientos_saldo")
-  @@schema("invoice_system")
-}
-
 enum TipoMovimientoSaldo {
-  ASIGNACION_INICIAL  // Cuando se asigna el monto inicial
-  RECARGA             // Cuando se recarga saldo
-  DESCUENTO_PLANILLA  // Cuando se aprueba una planilla de movilidad
-  DESCUENTO_FACTURA   // Cuando se aprueba una factura/documento
-  AJUSTE_MANUAL       // Ajuste manual por administrador
+  ASIGNACION_INICIAL
+  RECARGA
+  DESCUENTO_PLANILLA
+  DESCUENTO_FACTURA
+  AJUSTE_MANUAL
 
   @@schema("invoice_system")
 }
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// 🔒 AUDITORÍA DE SEGURIDAD
-// ═══════════════════════════════════════════════════════════════════════════════
 
 enum AuditAction {
-  // Autenticación
   LOGIN_SUCCESS
   LOGIN_FAILED
   LOGOUT
   PASSWORD_RESET_REQUEST
   PASSWORD_RESET_COMPLETE
-
-  // Facturas/Documentos
   INVOICE_CREATE
   INVOICE_UPDATE
   INVOICE_DELETE
   INVOICE_BULK_DELETE
-
-  // Planillas Movilidad
   PLANILLA_CREATE
   PLANILLA_UPDATE
   PLANILLA_DELETE
@@ -687,8 +633,6 @@ enum AuditAction {
   PLANILLA_BULK_APPROVE
   PLANILLA_BULK_REJECT
   PLANILLA_BULK_DELETE
-
-  // Gastos Reparables
   GASTO_CREATE
   GASTO_UPDATE
   GASTO_DELETE
@@ -697,60 +641,13 @@ enum AuditAction {
   GASTO_BULK_APPROVE
   GASTO_BULK_REJECT
   GASTO_BULK_DELETE
-
-  // Usuarios
   USER_CREATE
   USER_UPDATE
   USER_DELETE
   USER_ROLE_CHANGE
-
-  // Configuración
   SETTINGS_UPDATE
-
-  // Saldos
   SALDO_ASSIGN
   SALDO_ADJUST
 
-  @@schema("invoice_system")
-}
-
-model AuditLog {
-  id          String      @id @default(cuid())
-
-  // Acción realizada
-  action      AuditAction
-
-  // Usuario que realizó la acción
-  userId      String?
-  userEmail   String?
-  userRole    String?
-
-  // Organización
-  organizationId String?
-
-  // Recurso afectado
-  targetType  String?     // "Invoice", "MovilidadPlanilla", "User", etc.
-  targetId    String?     // ID del recurso afectado
-
-  // Detalles adicionales
-  details     Json?       // Datos adicionales (campos cambiados, valores anteriores, etc.)
-
-  // Información de la request
-  ipAddress   String?
-  userAgent   String?
-
-  // Resultado
-  success     Boolean     @default(true)
-  errorMessage String?
-
-  // Timestamp
-  createdAt   DateTime    @default(now())
-
-  @@index([userId])
-  @@index([action])
-  @@index([targetType, targetId])
-  @@index([organizationId])
-  @@index([createdAt])
-  @@map("audit_logs")
   @@schema("invoice_system")
 }

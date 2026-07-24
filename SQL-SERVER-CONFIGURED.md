@@ -1,12 +1,12 @@
-# ✅ SQL Server Configurado - Azaleia
+# SQL Server Configurado - Azaleia
 
-## 🎉 Estado: FUNCIONANDO CORRECTAMENTE
+## Estado: FUNCIONANDO CORRECTAMENTE
 
 La integración con SQL Server está **activa y funcionando**.
 
 ---
 
-## 📊 Configuración Actual
+## Configuración Actual
 
 ```yaml
 Servidor:     190.119.245.254
@@ -14,26 +14,26 @@ Puerto:       1433
 Base de Datos: AzaleiaPeru
 Usuario:      cpalomino
 Tabla:        [dbo].[CntCtaRendicionDocumentosIA]
-Estado:       ✅ HABILITADO
+Estado:       HABILITADO
 SSL/TLS:      Deshabilitado (SQL Server local)
 ```
 
 ---
 
-## 🧪 Resultados de Pruebas (2025-11-11)
+## Resultados de Pruebas (2025-11-11)
 
 ### Test de Conexión
 ```
-✅ Conexión exitosa a 190.119.245.254:1433
-✅ Acceso a base de datos AzaleiaPeru
-✅ Pool de conexiones creado correctamente
+Conexión exitosa a 190.119.245.254:1433
+Acceso a base de datos AzaleiaPeru
+Pool de conexiones creado correctamente
 ```
 
 ### Test de Inserción
 ```
-✅ Factura de prueba insertada correctamente
-✅ Verificación de existencia: OK
-✅ Mapeo de campos SUNAT: OK
+Factura de prueba insertada correctamente
+Verificación de existencia: OK
+Mapeo de campos SUNAT: OK
 ```
 
 ### Estadísticas Actuales
@@ -47,46 +47,46 @@ Válidas:            3 facturas
 
 ---
 
-## 🚀 Flujo Automático Configurado
+## Flujo Automático Configurado
 
 Cuando proceses una nueva factura:
 
 ```
-1. 📸 Usuario sube imagen
+1. Usuario sube imagen
    ↓
-2. 🤖 Gemini AI extrae datos
+2. Gemini AI extrae datos
    ↓
-3. ✅ SUNAT valida comprobante
+3. SUNAT valida comprobante
    ↓
-4. 🏢 SUNAT consulta RUC emisor
+4. SUNAT consulta RUC emisor
    ↓
-5. 🔍 Detección de duplicados (QR + RUC+Serie)
+5. Detección de duplicados (QR + RUC+Serie)
    ↓
-6. 📊 Envío a Google Sheets (si configurado)
+6. Envío a Google Sheets (si configurado)
    ↓
-7. 🗄️ ENVÍO A SQL SERVER ← AUTOMÁTICO
+7. ENVÍO A SQL SERVER ← AUTOMÁTICO
    ↓
-8. 🔔 Envío a n8n webhook (si configurado)
+8. Envío a n8n webhook (si configurado)
 ```
 
 ---
 
-## 📋 Datos que se Guardan en SQL Server
+## Datos que se Guardan en SQL Server
 
 ### Campos Principales
-- ✅ ID único de la factura
-- ✅ Fecha de emisión
-- ✅ Estado (COMPLETED, PENDING, FAILED)
-- ✅ RUC Emisor (11 dígitos)
-- ✅ Razón Social Emisor (oficial desde SUNAT)
-- ✅ Serie-Número (ej: B002-00058549)
-- ✅ Tipo Documento (FACTURA, BOLETA, etc)
-- ✅ Subtotal Factura (sin IGV)
-- ✅ IGV (monto)
-- ✅ Total Factura (con IGV)
-- ✅ Moneda (PEN, USD)
-- ✅ SUNAT Verificado (SI/NO/PENDIENTE)
-- ✅ Estado SUNAT (VÁLIDO/NO EXISTE/ANULADO/RECHAZADO)
+- ID único de la factura
+- Fecha de emisión
+- Estado (COMPLETED, PENDING, FAILED)
+- RUC Emisor (11 dígitos)
+- Razón Social Emisor (oficial desde SUNAT)
+- Serie-Número (ej: B002-00058549)
+- Tipo Documento (FACTURA, BOLETA, etc)
+- Subtotal Factura (sin IGV)
+- IGV (monto)
+- Total Factura (con IGV)
+- Moneda (PEN, USD)
+- SUNAT Verificado (SI/NO/PENDIENTE)
+- Estado SUNAT (VÁLIDO/NO EXISTE/ANULADO/RECHAZADO)
 
 ### Campos de Items (NULL por ahora)
 - Cantidad Items (actualmente: 1)
@@ -101,22 +101,22 @@ Cuando proceses una nueva factura:
 
 ---
 
-## 🔐 Seguridad
+## Seguridad
 
-- ✅ Credenciales encriptadas con AES-256
-- ✅ Host encriptado
-- ✅ Usuario encriptado
-- ✅ Password encriptado
-- ✅ Conexión directa al servidor SQL
+- Credenciales encriptadas con AES-256
+- Host encriptado
+- Usuario encriptado
+- Password encriptado
+- Conexión directa al servidor SQL
 
 ### Clave de Encriptación
 Las credenciales están encriptadas usando `ENCRYPTION_KEY` del archivo `.env`.
 
-⚠️ **IMPORTANTE**: Si cambias la `ENCRYPTION_KEY`, deberás reconfigurar SQL Server.
+**IMPORTANTE**: Si cambias la `ENCRYPTION_KEY`, deberás reconfigurar SQL Server.
 
 ---
 
-## 📊 Verificación Manual en SQL Server
+## Verificación Manual en SQL Server
 
 ### Ver últimas facturas procesadas
 ```sql
@@ -155,7 +155,7 @@ ORDER BY [Fecha] DESC
 
 ---
 
-## 🧪 Scripts Disponibles
+## Scripts Disponibles
 
 ### Probar Conexión
 ```bash
@@ -197,18 +197,18 @@ sudo journalctl -u invoice-system | grep "SQL Server - .* fila(s) insertada(s)"
 
 ---
 
-## ✅ Próxima Factura Procesada
+## Próxima Factura Procesada
 
 La próxima factura que proceses desde http://cockpit.azaleia.com.pe:
 1. Se enviará a Google Sheets (si configurado)
-2. ✨ **SE ENVIARÁ AUTOMÁTICAMENTE A SQL SERVER** ✨
+2. **SE ENVIARÁ AUTOMÁTICAMENTE A SQL SERVER**
 3. Se enviará a n8n (si configurado)
 
 **No necesitas hacer nada más**, todo es automático.
 
 ---
 
-## 🐛 Troubleshooting
+## Troubleshooting
 
 ### Si no se insertan facturas en SQL Server
 
@@ -224,9 +224,9 @@ sudo journalctl -u invoice-system -n 200
 ```
 
 3. **Busca estos mensajes:**
-   - ✅ `🗄️ Iniciando envío a SQL Server...`
-   - ✅ `✅ SQL Server - 1 fila(s) insertada(s) correctamente`
-   - ❌ `❌ SQL Server error:` (si hay error)
+   - `Iniciando envío a SQL Server...`
+   - `SQL Server - 1 fila(s) insertada(s) correctamente`
+   - `SQL Server error:` (si hay error)
 
 4. **Si hay error de conexión:**
 ```bash
@@ -252,7 +252,7 @@ sudo systemctl restart invoice-system
 
 ---
 
-## 📞 Archivos Importantes
+## Archivos Importantes
 
 ```
 /opt/invoice-system/
@@ -268,15 +268,15 @@ sudo systemctl restart invoice-system
 
 ---
 
-## 🎯 Resumen
+## Resumen
 
 | Aspecto | Estado |
 |---------|--------|
-| Configuración | ✅ COMPLETA |
-| Conexión | ✅ FUNCIONANDO |
-| Test Inserción | ✅ EXITOSO |
-| Servicio Activo | ✅ CORRIENDO |
-| Envío Automático | ✅ HABILITADO |
+| Configuración | COMPLETA |
+| Conexión | FUNCIONANDO |
+| Test Inserción | EXITOSO |
+| Servicio Activo | CORRIENDO |
+| Envío Automático | HABILITADO |
 
 **Todo está listo y funcionando.**
 
@@ -288,4 +288,4 @@ Las facturas ahora se guardan automáticamente en SQL Server cada vez que se pro
 **Servidor:** 190.119.245.254:1433
 **Base de Datos:** AzaleiaPeru
 **Tabla:** [dbo].[CntCtaRendicionDocumentosIA]
-**Estado:** ✅ ACTIVO
+**Estado:** ACTIVO

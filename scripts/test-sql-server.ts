@@ -13,7 +13,7 @@ async function testSqlServer() {
   console.log('🧪 Test SQL Server - Iniciando pruebas...\n')
 
   // ════════════════════════════════════════════════════════════
-  // 📝 CONFIGURA TUS CREDENCIALES AQUÍ
+  // CONFIGURA TUS CREDENCIALES AQUÍ
   // ════════════════════════════════════════════════════════════
   const credentials = {
     // Para SQL Server LOCAL (on-premise):

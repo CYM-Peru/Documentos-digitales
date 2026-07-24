@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import nodemailer from 'nodemailer'
+import { validateBody, smtpTestSchema } from '@/lib/schemas'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('api/settings/notifications/test')
 
 // POST - Probar conexion SMTP
 export async function POST(req: NextRequest) {
@@ -13,14 +17,13 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json()
-    const { smtpHost, smtpPort, smtpUser, smtpPass, smtpSecure, emailFrom } = body
 
-    if (!smtpHost || !smtpUser || !smtpPass) {
-      return NextResponse.json(
-        { success: false, error: 'Faltan campos requeridos: smtpHost, smtpUser, smtpPass' },
-        { status: 400 }
-      )
+    const validation = validateBody(smtpTestSchema, body)
+    if (!validation.success) {
+      return NextResponse.json({ success: false, error: validation.error }, { status: 400 })
     }
+
+    const { smtpHost, smtpPort, smtpUser, smtpPass, smtpSecure, emailFrom } = validation.data
 
     // Crear transporter de nodemailer
     const transporter = nodemailer.createTransport({
@@ -29,12 +32,12 @@ export async function POST(req: NextRequest) {
       secure: smtpSecure || false, // true para 465, false para otros puertos
       auth: {
         user: smtpUser,
-        pass: smtpPass
+        pass: smtpPass,
       },
       tls: {
         // No fallar en certificados invalidos (para desarrollo)
-        rejectUnauthorized: false
-      }
+        rejectUnauthorized: false,
+      },
     })
 
     // Verificar conexion
@@ -71,34 +74,34 @@ export async function POST(req: NextRequest) {
             </p>
           </div>
         </div>
-      `
+      `,
     }
 
     await transporter.sendMail(testEmail)
 
     return NextResponse.json({
       success: true,
-      message: `Email de prueba enviado exitosamente a ${smtpUser}`
+      message: `Email de prueba enviado exitosamente a ${smtpUser}`,
     })
-  } catch (error: any) {
-    console.error('Error testing SMTP connection:', error)
+  } catch (error) {
+    log.error('Error testing SMTP connection', error)
 
     // Mensajes de error mas descriptivos
-    let errorMessage = error.message
+    let errorMessage = 'Error al probar la conexión SMTP'
 
-    if (error.code === 'ECONNREFUSED') {
-      errorMessage = `No se pudo conectar al servidor SMTP. Verifica el host y puerto.`
-    } else if (error.code === 'EAUTH') {
-      errorMessage = `Error de autenticacion. Verifica el usuario y contrasena.`
-    } else if (error.code === 'ESOCKET') {
-      errorMessage = `Error de conexion. Prueba cambiar la configuracion de SSL/TLS.`
-    } else if (error.responseCode === 535) {
-      errorMessage = `Credenciales invalidas. Para Office 365/Gmail puede requerir una "App Password".`
+    if (error && typeof error === 'object') {
+      const err = error as any
+      if (err.code === 'ECONNREFUSED') {
+        errorMessage = `No se pudo conectar al servidor SMTP. Verifica el host y puerto.`
+      } else if (err.code === 'EAUTH') {
+        errorMessage = `Error de autenticacion. Verifica el usuario y contrasena.`
+      } else if (err.code === 'ESOCKET') {
+        errorMessage = `Error de conexion. Prueba cambiar la configuracion de SSL/TLS.`
+      } else if (err.responseCode === 535) {
+        errorMessage = `Credenciales invalidas. Para Office 365/Gmail puede requerir una "App Password".`
+      }
     }
 
-    return NextResponse.json(
-      { success: false, error: errorMessage },
-      { status: 500 }
-    )
+    return NextResponse.json({ success: false, error: errorMessage }, { status: 500 })
   }
 }

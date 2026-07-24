@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { Prisma, InvoiceStatus } from '@prisma/client'
+import { rateLimitMiddleware, RATE_LIMIT_CONFIGS } from '@/lib/rate-limit'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('api/public/invoices')
 
 /**
  * API PÚBLICA - Listar Facturas
@@ -12,14 +16,16 @@ import { Prisma, InvoiceStatus } from '@prisma/client'
  */
 export async function GET(request: NextRequest) {
   try {
+    // Rate limiting por API key o IP
+    const apiKeyHeader = request.headers.get('X-API-Key') || request.headers.get('x-api-key')
+    const rateLimitResponse = rateLimitMiddleware(request, RATE_LIMIT_CONFIGS.api, apiKeyHeader || undefined)
+    if (rateLimitResponse) return rateLimitResponse
+
     // Validar API Key
-    const apiKey = request.headers.get('X-API-Key') || request.headers.get('x-api-key')
+    const apiKey = apiKeyHeader
 
     if (!apiKey) {
-      return NextResponse.json(
-        { error: 'API Key requerida. Usa el header: X-API-Key' },
-        { status: 401 }
-      )
+      return NextResponse.json({ error: 'API Key requerida. Usa el header: X-API-Key' }, { status: 401 })
     }
 
     // Buscar API Key en la base de datos
@@ -28,18 +34,12 @@ export async function GET(request: NextRequest) {
     })
 
     if (!validKey) {
-      return NextResponse.json(
-        { error: 'API Key inválida o inactiva' },
-        { status: 401 }
-      )
+      return NextResponse.json({ error: 'API Key inválida o inactiva' }, { status: 401 })
     }
 
     // Verificar si la key expiró
     if (validKey.expiresAt && validKey.expiresAt < new Date()) {
-      return NextResponse.json(
-        { error: 'API Key expirada' },
-        { status: 401 }
-      )
+      return NextResponse.json({ error: 'API Key expirada' }, { status: 401 })
     }
 
     // Parsear parámetros de consulta con validación
@@ -64,20 +64,14 @@ export async function GET(request: NextRequest) {
       if (startDate) {
         const startDateParsed = new Date(startDate)
         if (isNaN(startDateParsed.getTime())) {
-          return NextResponse.json(
-            { error: 'startDate inválido. Formato esperado: YYYY-MM-DD' },
-            { status: 400 }
-          )
+          return NextResponse.json({ error: 'startDate inválido. Formato esperado: YYYY-MM-DD' }, { status: 400 })
         }
         where.createdAt.gte = startDateParsed
       }
       if (endDate) {
         const endDateParsed = new Date(endDate + 'T23:59:59')
         if (isNaN(endDateParsed.getTime())) {
-          return NextResponse.json(
-            { error: 'endDate inválido. Formato esperado: YYYY-MM-DD' },
-            { status: 400 }
-          )
+          return NextResponse.json({ error: 'endDate inválido. Formato esperado: YYYY-MM-DD' }, { status: 400 })
         }
         where.createdAt.lte = endDateParsed
       }
@@ -146,11 +140,8 @@ export async function GET(request: NextRequest) {
         apiVersion: '1.0',
       },
     })
-  } catch (error: any) {
-    console.error('Public API error:', error)
-    return NextResponse.json(
-      { error: 'Error interno del servidor', details: error.message },
-      { status: 500 }
-    )
+  } catch (error) {
+    log.error('Public API error', error)
+    return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 })
   }
 }

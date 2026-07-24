@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
+import { Printer } from '@/lib/icons'
+import { apiUrl, assetUrl } from '@/lib/api-url'
 
 interface Gasto {
   id: string
@@ -42,11 +44,11 @@ export default function PrintPlanillaPage() {
   useEffect(() => {
     const loadPlanilla = async () => {
       try {
-        const response = await fetch(`/api/planillas-movilidad/${params.id}`)
+        const response = await fetch(apiUrl(`/api/planillas-movilidad/${params.id}`))
         const data = await response.json()
         if (data.success) {
           setPlanilla(data.planilla)
-          // ❌ NO auto-print - El usuario decide cuándo imprimir
+          // NO auto-print - El usuario decide cuándo imprimir
         }
       } catch (error) {
         console.error('Error loading planilla:', error)
@@ -122,7 +124,7 @@ export default function PrintPlanillaPage() {
             {/* Logo */}
             <div className="flex items-start gap-4">
               <img
-                src="/logos/aza-logo___fd6b04ba7fbeb476c60b5e703bd653aa.svg"
+                src={assetUrl('/logos/aza-logo___fd6b04ba7fbeb476c60b5e703bd653aa.svg')}
                 alt="Logo Azaleia"
                 className="h-16 w-auto object-contain"
                 style={{ maxHeight: '64px' }}
@@ -133,15 +135,27 @@ export default function PrintPlanillaPage() {
                 }}
               />
               <div>
-                <h1 className="text-2xl font-bold text-gray-900" style={{ color: '#111827' }}>PLANILLA DE MOVILIDAD</h1>
-                <p className="text-sm text-gray-600 mt-1" style={{ color: '#4B5563' }}>{planilla.razonSocial || 'AZALEIA PERÚ'}</p>
-                <p className="text-sm text-gray-600" style={{ color: '#4B5563' }}>RUC: {planilla.ruc || 'N/A'}</p>
+                <h1 className="text-2xl font-bold text-gray-900" style={{ color: '#111827' }}>
+                  PLANILLA DE MOVILIDAD
+                </h1>
+                <p className="text-sm text-gray-600 mt-1" style={{ color: '#4B5563' }}>
+                  {planilla.razonSocial || 'AZALEIA PERÚ'}
+                </p>
+                <p className="text-sm text-gray-600" style={{ color: '#4B5563' }}>
+                  RUC: {planilla.ruc || 'N/A'}
+                </p>
               </div>
             </div>
             <div className="text-right">
-              <p className="text-lg font-bold text-gray-900" style={{ color: '#111827' }}>N° {planilla.nroPlanilla || 'S/N'}</p>
-              <p className="text-sm text-gray-600" style={{ color: '#4B5563' }}>Período: {planilla.periodo || 'N/A'}</p>
-              <p className="text-sm text-gray-600" style={{ color: '#4B5563' }}>Fecha: {formatDate(planilla.fechaEmision)}</p>
+              <p className="text-lg font-bold text-gray-900" style={{ color: '#111827' }}>
+                N° {planilla.nroPlanilla || 'S/N'}
+              </p>
+              <p className="text-sm text-gray-600" style={{ color: '#4B5563' }}>
+                Período: {planilla.periodo || 'N/A'}
+              </p>
+              <p className="text-sm text-gray-600" style={{ color: '#4B5563' }}>
+                Fecha: {formatDate(planilla.fechaEmision)}
+              </p>
             </div>
           </div>
         </div>
@@ -192,7 +206,7 @@ export default function PrintPlanillaPage() {
                   <td className="border border-gray-300 px-3 py-2 text-xs">{gasto.origen || '-'}</td>
                   <td className="border border-gray-300 px-3 py-2 text-xs">{gasto.destino || '-'}</td>
                   <td className="border border-gray-300 px-3 py-2 text-xs text-right font-semibold">
-                    {gasto.montoViaje.toFixed(2)}
+                    {Number(gasto.montoViaje || 0).toFixed(2)}
                   </td>
                 </tr>
               ))}
@@ -203,7 +217,7 @@ export default function PrintPlanillaPage() {
                   TOTAL:
                 </td>
                 <td className="border border-gray-300 px-3 py-2 text-right text-sm">
-                  S/ {planilla.totalGeneral.toFixed(2)}
+                  S/ {Number(planilla.totalGeneral).toFixed(2)}
                 </td>
               </tr>
             </tfoot>
@@ -215,7 +229,11 @@ export default function PrintPlanillaPage() {
           <div className="mb-6 bg-green-50 p-4 rounded-lg border-2 border-green-500">
             <div className="flex items-center gap-2 mb-2">
               <svg className="w-6 h-6 text-green-600" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                <path
+                  fillRule="evenodd"
+                  d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
+                  clipRule="evenodd"
+                />
               </svg>
               <h3 className="text-lg font-bold text-green-900">PLANILLA APROBADA</h3>
             </div>
@@ -265,7 +283,8 @@ export default function PrintPlanillaPage() {
             onClick={() => window.print()}
             className="px-6 py-3 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 transition-colors shadow-lg"
           >
-            🖨️ Imprimir
+            <Printer className="w-5 h-5 inline mr-2" />
+            Imprimir
           </button>
           <button
             onClick={() => window.close()}

@@ -2,8 +2,14 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { UserRole } from '@prisma/client'
 import { hash } from 'bcryptjs'
 import { toTitleCase, formatEmail, formatUsername } from '@/lib/utils/formatters'
+import { validateBody, userCreateSchema, userRoleUpdateSchema } from '@/lib/schemas'
+import { createLogger } from '@/lib/logger'
+import { ApiError } from '@/lib/api-error'
+
+const log = createLogger('api/users')
 
 export async function GET(request: NextRequest) {
   try {
@@ -22,6 +28,10 @@ export async function GET(request: NextRequest) {
         name: true,
         email: true,
         username: true,
+        phone: true,
+        notifyOnNew: true,
+        notifyOnApproval: true,
+        notifyOnRejection: true,
         role: true,
         sedeId: true,
         active: true,
@@ -31,12 +41,12 @@ export async function GET(request: NextRequest) {
             id: true,
             nombre: true,
             codigo: true,
-          }
+          },
         },
         createdAt: true,
         _count: {
-          select: { invoices: true }
-        }
+          select: { invoices: true },
+        },
       },
       orderBy: {
         createdAt: 'desc',
@@ -44,12 +54,8 @@ export async function GET(request: NextRequest) {
     })
 
     return NextResponse.json({ users })
-  } catch (error: any) {
-    console.error('Get users error:', error)
-    return NextResponse.json(
-      { error: error.message || 'Failed to get users' },
-      { status: 500 }
-    )
+  } catch (error) {
+    return ApiError.handle(error, 'users', 'Error al obtener usuarios')
   }
 }
 
@@ -61,14 +67,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const { name, email, password, role, username, sedeId } = await request.json()
+    const body = await request.json()
 
-    if (!name || !email || !password) {
-      return NextResponse.json(
-        { error: 'Name, email and password are required' },
-        { status: 400 }
-      )
+    const validation = validateBody(userCreateSchema, body)
+    if (!validation.success) {
+      return NextResponse.json({ error: validation.error }, { status: 400 })
     }
+
+    const { name, email, password, role, username, sedeId, phone } = validation.data
 
     // Check if user already exists
     const existingUser = await prisma.user.findUnique({
@@ -76,10 +82,7 @@ export async function POST(request: NextRequest) {
     })
 
     if (existingUser) {
-      return NextResponse.json(
-        { error: 'User with this email already exists' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: 'User with this email already exists' }, { status: 400 })
     }
 
     // Check if username already exists
@@ -88,10 +91,7 @@ export async function POST(request: NextRequest) {
         where: { username: username.toUpperCase() },
       })
       if (existingUsername) {
-        return NextResponse.json(
-          { error: 'Username already exists' },
-          { status: 400 }
-        )
+        return NextResponse.json({ error: 'Username already exists' }, { status: 400 })
       }
     }
 
@@ -110,6 +110,7 @@ export async function POST(request: NextRequest) {
     const getModulosPermitidos = (userRole: string) => {
       if (userRole === 'USER_L1') return ['PLANILLAS']
       if (userRole === 'USER_L1_TIENDAS') return ['PLANILLAS', 'CAJAS_CHICAS', 'GASTOS_REPARABLES']
+      if (userRole === 'SUPERVISOR_TIENDAS') return ['PLANILLAS', 'CAJAS_CHICAS', 'GASTOS_REPARABLES']
       if (userRole === 'USER_L2' || userRole === 'USER_L3') return ['PLANILLAS', 'RENDICIONES', 'CAJAS_CHICAS']
       return ['PLANILLAS', 'RENDICIONES', 'CAJAS_CHICAS']
     }
@@ -121,8 +122,9 @@ export async function POST(request: NextRequest) {
         email: formattedEmail,
         username: formattedUsername,
         passwordHash: hashedPassword,
-        role: role || 'USER_L1',
+        role: (role as any) || 'USER_L1',
         sedeId: sedeId || null,
+        phone: phone || null,
         modulosPermitidos,
         organizationId: session.user.organizationId,
         active: true,
@@ -135,19 +137,15 @@ export async function POST(request: NextRequest) {
         role: true,
         sedeId: true,
         sede: {
-          select: { nombre: true }
+          select: { nombre: true },
         },
         createdAt: true,
       },
     })
 
     return NextResponse.json({ user }, { status: 201 })
-  } catch (error: any) {
-    console.error('Create user error:', error)
-    return NextResponse.json(
-      { error: error.message || 'Failed to create user' },
-      { status: 500 }
-    )
+  } catch (error) {
+    return ApiError.handle(error, 'users', 'Error al crear usuario')
   }
 }
 
@@ -159,38 +157,40 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const { id, role } = await request.json()
+    const body = await request.json()
 
-    if (!id || !role) {
-      return NextResponse.json(
-        { error: 'User ID and role are required' },
-        { status: 400 }
-      )
+    const validation = validateBody(userRoleUpdateSchema, body)
+    if (!validation.success) {
+      return NextResponse.json({ error: validation.error }, { status: 400 })
     }
 
+    const { id, role } = validation.data
+
     // Validate role
-    const validRoles = ['USER_L1', 'USER_L1_TIENDAS', 'USER_L2', 'USER_L3', 'VERIFICADOR', 'APROBADOR', 'STAFF', 'ORG_ADMIN', 'SUPER_ADMIN']
+    const validRoles = [
+      'USER_L1',
+      'USER_L1_TIENDAS',
+      'USER_L2',
+      'USER_L3',
+      'VERIFICADOR',
+      'APROBADOR',
+      'SUPERVISOR_TIENDAS',
+      'STAFF',
+      'ORG_ADMIN',
+      'SUPER_ADMIN',
+    ]
     if (!validRoles.includes(role)) {
-      return NextResponse.json(
-        { error: 'Invalid role' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: 'Invalid role' }, { status: 400 })
     }
 
     // Only SUPER_ADMIN can create other SUPER_ADMINs
     if (role === 'SUPER_ADMIN' && session.user.role !== 'SUPER_ADMIN') {
-      return NextResponse.json(
-        { error: 'Only Super Admins can assign Super Admin role' },
-        { status: 403 }
-      )
+      return NextResponse.json({ error: 'Only Super Admins can assign Super Admin role' }, { status: 403 })
     }
 
     // Don't allow changing your own role
     if (id === session.user.id) {
-      return NextResponse.json(
-        { error: 'Cannot change your own role' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: 'Cannot change your own role' }, { status: 400 })
     }
 
     // Verify user belongs to same organization
@@ -200,15 +200,12 @@ export async function PATCH(request: NextRequest) {
     })
 
     if (!existingUser || existingUser.organizationId !== session.user.organizationId) {
-      return NextResponse.json(
-        { error: 'User not found or unauthorized' },
-        { status: 404 }
-      )
+      return NextResponse.json({ error: 'User not found or unauthorized' }, { status: 404 })
     }
 
     const user = await prisma.user.update({
       where: { id },
-      data: { role },
+      data: { role: role as UserRole },
       select: {
         id: true,
         name: true,
@@ -219,12 +216,9 @@ export async function PATCH(request: NextRequest) {
     })
 
     return NextResponse.json({ user })
-  } catch (error: any) {
-    console.error('Update user error:', error)
-    return NextResponse.json(
-      { error: error.message || 'Failed to update user' },
-      { status: 500 }
-    )
+  } catch (error) {
+    log.error('Update user error', error)
+    return NextResponse.json({ error: 'Error al actualizar usuario' }, { status: 500 })
   }
 }
 
@@ -240,18 +234,12 @@ export async function DELETE(request: NextRequest) {
     const id = searchParams.get('id')
 
     if (!id) {
-      return NextResponse.json(
-        { error: 'User ID is required' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: 'User ID is required' }, { status: 400 })
     }
 
     // Don't allow deleting yourself
     if (id === session.user.id) {
-      return NextResponse.json(
-        { error: 'Cannot delete your own account' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: 'Cannot delete your own account' }, { status: 400 })
     }
 
     await prisma.user.delete({
@@ -262,11 +250,8 @@ export async function DELETE(request: NextRequest) {
     })
 
     return NextResponse.json({ success: true })
-  } catch (error: any) {
-    console.error('Delete user error:', error)
-    return NextResponse.json(
-      { error: error.message || 'Failed to delete user' },
-      { status: 500 }
-    )
+  } catch (error) {
+    log.error('Delete user error', error)
+    return NextResponse.json({ error: 'Error al eliminar usuario' }, { status: 500 })
   }
 }

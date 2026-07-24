@@ -1,3 +1,43 @@
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('SunatService')
+
+/**
+ * Fetch con timeout usando AbortController
+ */
+async function fetchWithTimeout(url: string, options: RequestInit, timeoutMs = 20000): Promise<Response> {
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const response = await fetch(url, { ...options, signal: controller.signal })
+    clearTimeout(timeoutId)
+    return response
+  } catch (error) {
+    clearTimeout(timeoutId)
+    throw error
+  }
+}
+
+/**
+ * HTTP GET usando curl (HTTP/1.1).
+ * Node fetch usa HTTP/2 que api.sunat.gob.pe rechaza con "socket hang up".
+ * curl funciona al 100% con SUNAT.
+ */
+function curlGet(url: string, headers: Record<string, string>, timeoutMs = 20000): { status: number; body: string } {
+   
+  const { execFileSync } = require('child_process')
+  const args = ['--silent', '--max-time', String(Math.ceil(timeoutMs / 1000)), '-w', '\n%{http_code}']
+  for (const [key, value] of Object.entries(headers)) {
+    args.push('-H', `${key}: ${value}`)
+  }
+  args.push(url)
+  const output = execFileSync('curl', args, { encoding: 'utf8', timeout: timeoutMs + 2000 })
+  const lines = output.trimEnd().split('\n')
+  const status = parseInt(lines[lines.length - 1], 10)
+  const body = lines.slice(0, -1).join('\n')
+  return { status, body }
+}
+
 interface SunatCredentials {
   clientId: string
   clientSecret: string
@@ -5,12 +45,12 @@ interface SunatCredentials {
 }
 
 interface ComprobanteData {
-  numRuc: string       // RUC del emisor
-  codComp: string      // 01=Factura, 03=Boleta, 07=NC, 08=ND
-  numeroSerie: string  // F001, B001, etc
-  numero: string       // Número correlativo
+  numRuc: string // RUC del emisor
+  codComp: string // 01=Factura, 03=Boleta, 07=NC, 08=ND
+  numeroSerie: string // F001, B001, etc
+  numero: string // Número correlativo
   fechaEmision: string // DD/MM/YYYY
-  monto: string        // Monto total con decimales
+  monto: string // Monto total con decimales
 }
 
 interface SunatApiResponse {
@@ -18,7 +58,7 @@ interface SunatApiResponse {
   message: string
   data: {
     estadoCp: '0' | '1' | '2' | '3' // 0=No existe, 1=Válido, 2=Anulado, 3=Rechazado
-    estadoRuc?: string   // 00=Activo, 01=Baja provisional, 02=Baja definitiva, 03=Baja de oficio
+    estadoRuc?: string // 00=Activo, 01=Baja provisional, 02=Baja definitiva, 03=Baja de oficio
     condDomiRuc?: string
     observaciones?: string[]
   }
@@ -26,7 +66,7 @@ interface SunatApiResponse {
 
 interface SunatValidationResponse {
   estadoCp: '0' | '1' | '2' | '3' // 0=No existe, 1=Válido, 2=Anulado, 3=Rechazado
-  estadoRuc?: string   // 00=Activo, 01=Baja provisional, 02=Baja definitiva, 03=Baja de oficio
+  estadoRuc?: string // 00=Activo, 01=Baja provisional, 02=Baja definitiva, 03=Baja de oficio
   observaciones?: string[]
 }
 
@@ -77,11 +117,11 @@ export class SunatService {
   private async obtenerToken(): Promise<string> {
     // Usar token en caché si aún es válido
     if (this.cachedToken && Date.now() < this.cachedToken.expiresAt) {
-      console.log('🔐 SUNAT - Usando token en caché')
+      log.info('🔐 SUNAT - Usando token en caché')
       return this.cachedToken.token
     }
 
-    console.log('🔐 SUNAT - Solicitando nuevo token OAuth2...')
+    log.info('🔐 SUNAT - Solicitando nuevo token OAuth2...')
 
     const params = new URLSearchParams({
       grant_type: 'client_credentials',
@@ -91,7 +131,7 @@ export class SunatService {
     })
 
     try {
-      const response = await fetch(this.tokenUrl, {
+      const response = await fetchWithTimeout(this.tokenUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
@@ -112,10 +152,10 @@ export class SunatService {
         expiresAt: Date.now() + (data.expires_in - 300) * 1000,
       }
 
-      console.log('✅ SUNAT - Token obtenido exitosamente')
+      log.info('✅ SUNAT - Token obtenido exitosamente')
       return data.access_token
     } catch (error: any) {
-      console.error('❌ SUNAT - Error al obtener token:', error.message)
+      log.error('❌ SUNAT - Error al obtener token:', error.message)
       throw new Error('Failed to obtain SUNAT token')
     }
   }
@@ -124,7 +164,7 @@ export class SunatService {
    * Valida un comprobante electrónico contra SUNAT (sin reintentos)
    */
   async validarComprobante(datos: ComprobanteData): Promise<SunatValidationResponse> {
-    console.log('📝 SUNAT - Validando comprobante:', {
+    log.info('📝 SUNAT - Validando comprobante:', {
       ruc: datos.numRuc,
       tipo: datos.codComp,
       serie: datos.numeroSerie,
@@ -134,7 +174,7 @@ export class SunatService {
     try {
       const token = await this.obtenerToken()
 
-      const response = await fetch(this.validarUrl, {
+      const response = await fetchWithTimeout(this.validarUrl, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -157,7 +197,7 @@ export class SunatService {
         observaciones: apiResponse.data.observaciones,
       }
 
-      console.log('✅ SUNAT - Respuesta recibida:', {
+      log.info('✅ SUNAT - Respuesta recibida:', {
         success: apiResponse.success,
         message: apiResponse.message,
         estadoCp: resultado.estadoCp,
@@ -167,7 +207,7 @@ export class SunatService {
 
       return resultado
     } catch (error: any) {
-      console.error('❌ SUNAT - Error al validar comprobante:', error.message)
+      log.error('❌ SUNAT - Error al validar comprobante:', error.message)
       throw new Error('Failed to validate with SUNAT')
     }
   }
@@ -180,7 +220,7 @@ export class SunatService {
     datos: ComprobanteData,
     maxReintentos: number = 3
   ): Promise<{ resultado: SunatValidationResponse; intentos: number; variacionUsada?: string }> {
-    console.log('🧠 SUNAT - Validación inteligente iniciada')
+    log.info('🧠 SUNAT - Validación inteligente iniciada')
 
     // Intento 1: Datos exactos
     try {
@@ -188,17 +228,21 @@ export class SunatService {
 
       // Si encuentra el comprobante (estadoCp != "0"), retornar inmediatamente
       if (resultado.estadoCp !== '0') {
-        console.log('✅ SUNAT - Comprobante encontrado en el primer intento')
+        log.info('✅ SUNAT - Comprobante encontrado en el primer intento')
         return { resultado, intentos: 1 }
       }
 
-      console.log('⚠️ SUNAT - Comprobante no encontrado, intentando con variaciones...')
+      log.info('⚠️ SUNAT - Comprobante no encontrado, intentando con variaciones...')
     } catch (error) {
-      console.log('⚠️ SUNAT - Error en primer intento:', error)
+      log.info('⚠️ SUNAT - Error en primer intento:', error)
     }
 
     // Si no se encuentra, probar con variaciones de monto (±0.01, ±0.02)
     const montoOriginal = parseFloat(datos.monto)
+    if (isNaN(montoOriginal)) {
+      log.warn('SUNAT - Monto inválido, no se pueden generar variaciones', { monto: datos.monto })
+      return { resultado: { estadoCp: '0' }, intentos: 1 }
+    }
     const variacionesMonto = [
       { monto: (montoOriginal + 0.01).toFixed(2), desc: 'monto +0.01' },
       { monto: (montoOriginal - 0.01).toFixed(2), desc: 'monto -0.01' },
@@ -208,14 +252,14 @@ export class SunatService {
 
     for (const variacion of variacionesMonto.slice(0, maxReintentos - 1)) {
       try {
-        console.log(`🔄 SUNAT - Reintentando con ${variacion.desc}...`)
+        log.info(`SUNAT - Reintentando con ${variacion.desc}...`)
         const resultado = await this.validarComprobante({
           ...datos,
           monto: variacion.monto,
         })
 
         if (resultado.estadoCp !== '0') {
-          console.log(`✅ SUNAT - Comprobante encontrado con ${variacion.desc}`)
+          log.info(`SUNAT - Comprobante encontrado con ${variacion.desc}`)
           return {
             resultado,
             intentos: variacionesMonto.indexOf(variacion) + 2,
@@ -223,13 +267,33 @@ export class SunatService {
           }
         }
       } catch (error) {
-        console.log(`⚠️ SUNAT - Error con ${variacion.desc}:`, error)
+        log.warn(`SUNAT - Error con ${variacion.desc}`, error)
       }
     }
 
     // Si aún no se encuentra, probar con variaciones de fecha (±1 día)
-    const [dia, mes, anio] = datos.fechaEmision.split('/')
-    const fecha = new Date(parseInt(anio), parseInt(mes) - 1, parseInt(dia))
+    const partesFecha = datos.fechaEmision.split('/')
+    if (partesFecha.length !== 3 || !partesFecha[0] || !partesFecha[1] || !partesFecha[2]) {
+      log.warn('SUNAT - Fecha con formato inválido, no se pueden generar variaciones', {
+        fechaEmision: datos.fechaEmision,
+      })
+      return {
+        resultado: { estadoCp: '0' },
+        intentos: maxReintentos,
+      }
+    }
+    const [dia, mes, anio] = partesFecha
+    const diaInt = parseInt(dia, 10)
+    const mesInt = parseInt(mes, 10)
+    const anioInt = parseInt(anio, 10)
+    if (isNaN(diaInt) || isNaN(mesInt) || isNaN(anioInt)) {
+      log.warn('SUNAT - Componentes de fecha no numéricos', { dia, mes, anio })
+      return {
+        resultado: { estadoCp: '0' },
+        intentos: maxReintentos,
+      }
+    }
+    const fecha = new Date(anioInt, mesInt - 1, diaInt)
 
     const variacionesFecha = [
       { dias: 1, desc: 'fecha +1 día' },
@@ -246,14 +310,14 @@ export class SunatService {
         const anioStr = nuevaFecha.getFullYear()
         const fechaStr = `${diaStr}/${mesStr}/${anioStr}`
 
-        console.log(`🔄 SUNAT - Reintentando con ${variacion.desc}: ${fechaStr}`)
+        log.info(`SUNAT - Reintentando con ${variacion.desc}: ${fechaStr}`)
         const resultado = await this.validarComprobante({
           ...datos,
           fechaEmision: fechaStr,
         })
 
         if (resultado.estadoCp !== '0') {
-          console.log(`✅ SUNAT - Comprobante encontrado con ${variacion.desc}`)
+          log.info(`SUNAT - Comprobante encontrado con ${variacion.desc}`)
           return {
             resultado,
             intentos: maxReintentos + variacionesFecha.indexOf(variacion) + 1,
@@ -261,23 +325,23 @@ export class SunatService {
           }
         }
       } catch (error) {
-        console.log(`⚠️ SUNAT - Error con ${variacion.desc}:`, error)
+        log.warn(`SUNAT - Error con ${variacion.desc}`, error)
       }
     }
 
     // Intento CRÍTICO: Probar invirtiendo día y mes (error común de IA)
     // Si la IA extrajo mal: 11/03/2025 cuando debería ser 03/11/2025
-    if (parseInt(dia) <= 12 && parseInt(mes) <= 12 && dia !== mes) {
+    if (diaInt <= 12 && mesInt <= 12 && dia !== mes) {
       try {
         const fechaInvertida = `${mes}/${dia}/${anio}`
-        console.log(`🔄 SUNAT - Reintentando con fecha invertida (día↔mes): ${fechaInvertida}`)
+        log.info(`SUNAT - Reintentando con fecha invertida (dia/mes): ${fechaInvertida}`)
         const resultado = await this.validarComprobante({
           ...datos,
           fechaEmision: fechaInvertida,
         })
 
         if (resultado.estadoCp !== '0') {
-          console.log(`✅ SUNAT - ¡Comprobante encontrado con fecha invertida! (error de IA corregido)`)
+          log.info(`SUNAT - Comprobante encontrado con fecha invertida (error de IA corregido)`)
           return {
             resultado,
             intentos: maxReintentos + variacionesFecha.length + 1,
@@ -285,12 +349,12 @@ export class SunatService {
           }
         }
       } catch (error) {
-        console.log(`⚠️ SUNAT - Error con fecha invertida:`, error)
+        log.warn('SUNAT - Error con fecha invertida', error)
       }
     }
 
     // Si no se encontró con ninguna variación, retornar el estado "0" (no existe)
-    console.log('⚠️ SUNAT - Comprobante no encontrado después de todos los reintentos')
+    log.info('⚠️ SUNAT - Comprobante no encontrado después de todos los reintentos')
     return {
       resultado: { estadoCp: '0' },
       intentos: maxReintentos + variacionesFecha.length,
@@ -308,15 +372,27 @@ export class SunatService {
     totalAmount?: number
   }): ComprobanteData | null {
     // Validar que tenemos los datos mínimos necesarios
-    if (!ocrData.rucEmisor || !ocrData.documentTypeCode || !ocrData.serieNumero || !ocrData.totalAmount) {
-      console.log('⚠️ SUNAT - Datos insuficientes para validar')
+    if (
+      !ocrData.rucEmisor ||
+      !ocrData.documentTypeCode ||
+      !ocrData.serieNumero ||
+      !ocrData.totalAmount ||
+      !ocrData.invoiceDate
+    ) {
+      log.info('⚠️ SUNAT - Datos insuficientes para validar', {
+        ruc: !!ocrData.rucEmisor,
+        tipo: !!ocrData.documentTypeCode,
+        serie: !!ocrData.serieNumero,
+        monto: !!ocrData.totalAmount,
+        fecha: !!ocrData.invoiceDate,
+      })
       return null
     }
 
     // Extraer serie y número del formato "F001-00012345"
     const match = ocrData.serieNumero.match(/^([A-Z0-9]+)-(\d+)$/)
     if (!match) {
-      console.log('⚠️ SUNAT - Formato de serie-número inválido:', ocrData.serieNumero)
+      log.info('⚠️ SUNAT - Formato de serie-número inválido:', ocrData.serieNumero)
       return null
     }
 
@@ -389,7 +465,7 @@ export class SunatService {
    * Requiere los mismos datos que la validación
    */
   async descargarXML(datos: ComprobanteData): Promise<string> {
-    console.log('📥 SUNAT - Descargando XML del comprobante:', {
+    log.info('📥 SUNAT - Descargando XML del comprobante:', {
       ruc: datos.numRuc,
       tipo: datos.codComp,
       serie: datos.numeroSerie,
@@ -402,7 +478,7 @@ export class SunatService {
       // URL para obtener el XML/CDR del comprobante
       const downloadUrl = `https://api.sunat.gob.pe/v1/contribuyente/contribuyentes/${this.rucEmpresa}/validarcomprobante`
 
-      const response = await fetch(downloadUrl, {
+      const response = await fetchWithTimeout(downloadUrl, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -421,15 +497,15 @@ export class SunatService {
       // SUNAT no proporciona XML directamente en la API de validación
       // La API solo valida, no retorna el XML
       // Para obtener el XML real, se necesita acceso al sistema OSE del emisor
-      console.log('⚠️ SUNAT - La API de validación no proporciona el XML directamente')
-      console.log('📝 SUNAT - Datos del comprobante validado:', resultado)
+      log.info('⚠️ SUNAT - La API de validación no proporciona el XML directamente')
+      log.info('📝 SUNAT - Datos del comprobante validado:', resultado)
 
       // Generar un XML de respuesta con los datos de validación
       const xmlValidacion = this.generarXMLValidacion(datos, resultado)
 
       return xmlValidacion
     } catch (error: any) {
-      console.error('❌ SUNAT - Error al descargar XML:', error.message)
+      log.error('❌ SUNAT - Error al descargar XML:', error.message)
       throw new Error('Failed to download XML from SUNAT')
     }
   }
@@ -469,32 +545,23 @@ export class SunatService {
    * Consulta información oficial de un RUC en SUNAT
    */
   async consultarRuc(ruc: string): Promise<RucData & { domicilioFiscal?: RucDomicilioFiscal }> {
-    console.log('🔍 SUNAT - Consultando RUC:', ruc)
+    log.info('SUNAT - Consultando RUC:', ruc)
 
     try {
       const token = await this.obtenerToken()
+      const headers = { Authorization: `Bearer ${token}`, Accept: 'application/json' }
 
-      // El RUC a consultar va directamente en la URL
-      const response = await fetch(
-        `https://api.sunat.gob.pe/v1/contribuyente/contribuyentes/${ruc}`,
-        {
-          method: 'GET',
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
-          },
-        }
-      )
+      // Usar https nativo porque Node fetch (HTTP/2) es rechazado por api.sunat.gob.pe
+      const rucResponse = curlGet(`https://api.sunat.gob.pe/v1/contribuyente/contribuyentes/${ruc}`, headers)
 
-      if (!response.ok) {
-        const errorText = await response.text()
-        console.error('❌ SUNAT RUC Query Error:', errorText)
-        throw new Error(`SUNAT RUC Query Error ${response.status}: ${errorText}`)
+      if (rucResponse.status !== 200) {
+        log.error('SUNAT RUC Query Error:', rucResponse.body)
+        throw new Error(`SUNAT RUC Query Error ${rucResponse.status}: ${rucResponse.body}`)
       }
 
-      const data: RucData = await response.json()
+      const data: RucData = JSON.parse(rucResponse.body)
 
-      console.log('✅ SUNAT - Datos del RUC obtenidos:', {
+      log.info('SUNAT - Datos del RUC obtenidos:', {
         ruc: data.ddpNumruc,
         nombre: data.ddpNombre,
         estado: data.descEstado,
@@ -503,29 +570,22 @@ export class SunatService {
       // Consultar domicilio fiscal separadamente
       let domicilioFiscal: RucDomicilioFiscal | undefined
       try {
-        const domicilioResponse = await fetch(
+        const domResponse = curlGet(
           `https://api.sunat.gob.pe/v1/contribuyente/contribuyentes/${ruc}/domiciliofiscal`,
-          {
-            method: 'GET',
-            headers: {
-              Authorization: `Bearer ${token}`,
-              'Content-Type': 'application/json',
-            },
-          }
+          headers
         )
-
-        if (domicilioResponse.ok) {
-          domicilioFiscal = await domicilioResponse.json()
-          console.log('✅ SUNAT - Domicilio fiscal obtenido')
+        if (domResponse.status === 200) {
+          domicilioFiscal = JSON.parse(domResponse.body)
+          log.info('SUNAT - Domicilio fiscal obtenido')
         }
-      } catch (error) {
-        console.log('⚠️ SUNAT - No se pudo obtener domicilio fiscal (no crítico)')
+      } catch {
+        log.info('SUNAT - No se pudo obtener domicilio fiscal (no crítico)')
       }
 
       return { ...data, domicilioFiscal }
     } catch (error: any) {
-      console.error('❌ SUNAT - Error al consultar RUC:', error.message)
-      throw new Error('Failed to query RUC from SUNAT')
+      log.error('SUNAT - Error al consultar RUC:', error.message)
+      throw new Error(`Failed to query RUC from SUNAT: ${error.message}`)
     }
   }
 

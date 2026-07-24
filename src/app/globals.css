@@ -18,12 +18,7 @@
 
 body {
   color: rgb(var(--foreground-rgb));
-  background: linear-gradient(
-      to bottom,
-      transparent,
-      rgb(var(--background-end-rgb))
-    )
-    rgb(var(--background-start-rgb));
+  background: linear-gradient(to bottom, transparent, rgb(var(--background-end-rgb))) rgb(var(--background-start-rgb));
 }
 
 @layer utilities {
@@ -38,4 +33,144 @@ body {
 
 .safe-area-top {
   padding-top: env(safe-area-inset-top);
+}
+
+/* =========================================================================
+   DESIGN TOKENS — Gestión Documentos (restyle 2026-06)
+   Canal RGB sin rgb() para soportar <alpha-value> de Tailwind (bg-brand/10).
+   Aditivo: ningún componente de producción usa aún estas variables, así que
+   esto NO cambia el render actual. Se consumen vía clases token de Tailwind
+   (bg-brand, text-ink, border-line, rounded-token, shadow-card, ring-token…)
+   y en el Style Lab a través de data-theme / data-mode.
+   ========================================================================= */
+:root {
+  /* Marca / acento */
+  --brand: 14 165 233; /* sky-500 (look actual, base) */
+  --brand-hover: 2 132 199; /* sky-600 */
+  --accent-from: 56 189 248; /* sky-400 */
+  --accent-to: 14 165 233; /* sky-500 */
+
+  /* Superficies y fondos */
+  --surface: 255 255 255;
+  --surface-2: 248 250 252; /* slate-50 */
+  --bg: 247 249 251;
+
+  /* Líneas y texto */
+  --line: 226 232 240; /* slate-200 */
+  --text: 17 24 39; /* gray-900 */
+  --text-secondary: 55 65 81; /* gray-700 */
+  --text-muted: 107 114 128; /* gray-500 */
+
+  /* Estados (constantes en todas las direcciones) */
+  --success: 16 185 129;
+  --warning: 245 158 11;
+  --danger: 239 68 68;
+  --info: 59 130 246;
+
+  /* Forma */
+  --ring: 14 165 233;
+  --radius: 0.75rem;
+  --radius-sm: 0.5rem;
+  --radius-lg: 1rem;
+  --shadow-card: 0 1px 3px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.04);
+  --shadow-pop: 0 10px 30px rgb(0 0 0 / 0.12);
+}
+
+/* ---- Dirección A: "Azaleia" (marca, cálido rosa/magenta) ---- */
+[data-theme='azaleia'] {
+  --brand: 219 39 119;
+  --brand-hover: 190 24 93;
+  --accent-from: 244 63 94;
+  --accent-to: 219 39 119;
+  --surface: 255 255 255;
+  --surface-2: 250 245 248;
+  --bg: 252 247 250;
+  --line: 238 226 232;
+  --text: 31 23 28;
+  --text-secondary: 90 72 82;
+  --text-muted: 150 130 140;
+  --ring: 219 39 119;
+  --radius: 0.875rem;
+  --radius-sm: 0.5rem;
+  --radius-lg: 1.25rem;
+  --shadow-card: 0 1px 3px rgb(219 39 119 / 0.07), 0 1px 2px rgb(0 0 0 / 0.04);
+  --shadow-pop: 0 12px 34px rgb(219 39 119 / 0.16);
+}
+
+/* ---- Dirección B: "Premium neutro" (slate + índigo, look editorial) ---- */
+[data-theme='slate'] {
+  --brand: 79 70 229;
+  --brand-hover: 67 56 202;
+  --accent-from: 99 102 241;
+  --accent-to: 79 70 229;
+  --surface: 255 255 255;
+  --surface-2: 248 250 252;
+  --bg: 246 248 251;
+  --line: 226 232 240;
+  --text: 15 23 42;
+  --text-secondary: 51 65 85;
+  --text-muted: 100 116 139;
+  --ring: 79 70 229;
+  --radius: 0.625rem;
+  --radius-sm: 0.375rem;
+  --radius-lg: 0.875rem;
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.06), 0 1px 3px rgb(15 23 42 / 0.05);
+  --shadow-pop: 0 10px 30px rgb(15 23 42 / 0.12);
+}
+
+/* ---- Dirección C: "Más personalidad" (fresco teal/esmeralda) ---- */
+[data-theme='emerald'] {
+  --brand: 13 148 136;
+  --brand-hover: 15 118 110;
+  --accent-from: 16 185 129;
+  --accent-to: 13 148 136;
+  --surface: 255 255 255;
+  --surface-2: 240 253 250;
+  --bg: 240 251 249;
+  --line: 204 231 226;
+  --text: 13 32 29;
+  --text-secondary: 51 80 74;
+  --text-muted: 110 140 134;
+  --ring: 13 148 136;
+  --radius: 1rem;
+  --radius-sm: 0.625rem;
+  --radius-lg: 1.5rem;
+  --shadow-card: 0 2px 8px rgb(13 148 136 / 0.08);
+  --shadow-pop: 0 14px 36px rgb(13 148 136 / 0.18);
+}
+
+/* ---- Eje ortogonal: modo oscuro (combinable con cualquier dirección) ---- */
+[data-mode='dark'] {
+  --surface: 30 30 38;
+  --surface-2: 22 22 30;
+  --bg: 14 14 19;
+  --line: 51 51 62;
+  --text: 237 237 244;
+  --text-secondary: 184 184 196;
+  --text-muted: 132 132 146;
+  --shadow-card: 0 1px 3px rgb(0 0 0 / 0.45);
+  --shadow-pop: 0 16px 40px rgb(0 0 0 / 0.55);
+}
+
+/* Utilidades táctiles/scroll (no se aplican a nada hasta usarse) */
+@layer utilities {
+  .tap-target {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  /* Sombras laterales que indican "hay más contenido" al hacer scroll horizontal */
+  .scroll-shadow-x {
+    background:
+      linear-gradient(to right, rgb(var(--surface)) 30%, transparent),
+      linear-gradient(to right, transparent, rgb(var(--surface)) 70%) 0 100%,
+      radial-gradient(farthest-side at 0 50%, rgb(0 0 0 / 0.12), transparent),
+      radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / 0.12), transparent) 0 100%;
+    background-repeat: no-repeat;
+    background-size:
+      40px 100%,
+      40px 100%,
+      14px 100%,
+      14px 100%;
+    background-attachment: local, local, scroll, scroll;
+  }
 }

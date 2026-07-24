@@ -46,3 +46,12 @@ next-env.d.ts
 # logs
 /logs/*
 !/logs/.gitkeep
+
+# data (uploads, local storage)
+/data/
+
+# utility scripts
+/scripts/
+
+# backup files
+*.backup

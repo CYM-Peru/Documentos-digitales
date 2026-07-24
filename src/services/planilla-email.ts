@@ -3,6 +3,9 @@
  */
 
 import nodemailer from 'nodemailer'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('PlanillaEmail')
 import { prisma } from '@/lib/prisma'
 
 export interface PlanillaEmailConfig {
@@ -22,6 +25,7 @@ export interface PlanillaNotification {
   totalAmount: number
   gastoCount: number
   createdAt: Date
+  sedeId?: string | null
 }
 
 /**
@@ -36,11 +40,11 @@ export class PlanillaEmailService {
   async loadConfig(): Promise<boolean> {
     try {
       const settings = await prisma.notificationSettings.findUnique({
-        where: { id: 'default' }
+        where: { id: 'default' },
       })
 
       if (!settings?.smtpHost || !settings?.smtpUser || !settings?.smtpPass) {
-        console.log('⚠️ Configuración SMTP no completa')
+        log.info('⚠️ Configuración SMTP no completa')
         return false
       }
 
@@ -50,12 +54,12 @@ export class PlanillaEmailService {
         smtpUser: settings.smtpUser,
         smtpPass: settings.smtpPass,
         smtpSecure: settings.smtpSecure || false,
-        emailFrom: settings.emailFrom || settings.smtpUser
+        emailFrom: settings.emailFrom || settings.smtpUser,
       }
 
       return true
     } catch (error) {
-      console.error('❌ Error cargando configuración SMTP:', error)
+      log.error('❌ Error cargando configuración SMTP:', error)
       return false
     }
   }
@@ -74,38 +78,66 @@ export class PlanillaEmailService {
       secure: this.config.smtpSecure,
       auth: {
         user: this.config.smtpUser,
-        pass: this.config.smtpPass
-      }
+        pass: this.config.smtpPass,
+      },
     })
   }
 
   /**
-   * Obtiene los emails de los aprobadores
+   * Obtiene los emails de los aprobadores, considerando config por sede
    */
-  async getApproverEmails(): Promise<string[]> {
+  async getApproverEmails(sedeId?: string | null): Promise<string[]> {
+    try {
+      // Check sede-specific config first
+      if (sedeId) {
+        const sedeConfig = await prisma.sedeNotificationConfig.findUnique({
+          where: { sedeId },
+        })
+        if (sedeConfig?.approverEmails) {
+          const sedeEmails = sedeConfig.approverEmails
+            .split(',')
+            .map((e) => e.trim())
+            .filter((e) => e)
+          if (sedeConfig.overrideGlobal) {
+            return sedeEmails
+          }
+          // Combine with global
+          const globalEmails = await this.getGlobalApproverEmails()
+          return [...new Set([...globalEmails, ...sedeEmails])]
+        }
+      }
+
+      return this.getGlobalApproverEmails()
+    } catch (error) {
+      log.error('Error obteniendo emails de aprobadores:', error)
+      return []
+    }
+  }
+
+  private async getGlobalApproverEmails(): Promise<string[]> {
     try {
       const settings = await prisma.notificationSettings.findUnique({
-        where: { id: 'default' }
+        where: { id: 'default' },
       })
 
       if (settings?.approverEmails) {
-        return settings.approverEmails.split(',').map(e => e.trim()).filter(e => e)
+        return settings.approverEmails
+          .split(',')
+          .map((e) => e.trim())
+          .filter((e) => e)
       }
 
       // Fallback: buscar usuarios con rol APROBADOR
       const aprobadores = await prisma.user.findMany({
         where: {
-          OR: [
-            { role: 'APROBADOR' },
-            { role: 'SUPER_ADMIN' }
-          ]
+          OR: [{ role: 'APROBADOR' }, { role: 'SUPER_ADMIN' }],
         },
-        select: { email: true }
+        select: { email: true },
       })
 
-      return aprobadores.map(a => a.email).filter(e => e)
+      return aprobadores.map((a) => a.email).filter((e) => e)
     } catch (error) {
-      console.error('❌ Error obteniendo emails de aprobadores:', error)
+      log.error('Error obteniendo emails globales de aprobadores:', error)
       return []
     }
   }
@@ -117,22 +149,22 @@ export class PlanillaEmailService {
     try {
       const configLoaded = await this.loadConfig()
       if (!configLoaded) {
-        console.log('⚠️ SMTP no configurado, no se envía email')
+        log.info('⚠️ SMTP no configurado, no se envía email')
         return false
       }
 
       const settings = await prisma.notificationSettings.findUnique({
-        where: { id: 'default' }
+        where: { id: 'default' },
       })
 
       if (!settings?.enabled || !settings?.notifyOnNewPlanilla) {
-        console.log('⚠️ Notificaciones deshabilitadas')
+        log.info('⚠️ Notificaciones deshabilitadas')
         return false
       }
 
-      const approverEmails = await this.getApproverEmails()
+      const approverEmails = await this.getApproverEmails(planilla.sedeId)
       if (approverEmails.length === 0) {
-        console.log('⚠️ No hay emails de aprobadores configurados')
+        log.info('⚠️ No hay emails de aprobadores configurados')
         return false
       }
 
@@ -142,7 +174,7 @@ export class PlanillaEmailService {
         month: '2-digit',
         year: 'numeric',
         hour: '2-digit',
-        minute: '2-digit'
+        minute: '2-digit',
       })
 
       const htmlContent = `
@@ -202,7 +234,7 @@ export class PlanillaEmailService {
       </div>
 
       <div style="text-align: center;">
-        <a href="https://cockpit.azaleia.com.pe/aprobacion-planillas" class="btn">
+        <a href="https://aplicaciones.azaleia.com.pe/gestiondocumentos/aprobacion-planillas" class="btn">
           Revisar y Aprobar
         </a>
       </div>
@@ -221,14 +253,13 @@ export class PlanillaEmailService {
         from: this.config!.emailFrom,
         to: approverEmails.join(', '),
         subject: `🚗 Nueva Planilla de Movilidad - ${planilla.userName} - S/ ${planilla.totalAmount.toFixed(2)}`,
-        html: htmlContent
+        html: htmlContent,
       })
 
-      console.log(`✅ Email enviado a aprobadores: ${approverEmails.join(', ')}`)
+      log.info(`Email enviado a aprobadores: ${approverEmails.join(', ')}`)
       return true
-
     } catch (error: any) {
-      console.error('❌ Error enviando email de nueva planilla:', error.message)
+      log.error('❌ Error enviando email de nueva planilla:', error.message)
       return false
     }
   }
@@ -242,7 +273,7 @@ export class PlanillaEmailService {
       if (!configLoaded || !planilla.userEmail) return false
 
       const settings = await prisma.notificationSettings.findUnique({
-        where: { id: 'default' }
+        where: { id: 'default' },
       })
 
       if (!settings?.enabled || !settings?.notifyOnApproval) return false
@@ -284,14 +315,13 @@ export class PlanillaEmailService {
         from: this.config!.emailFrom,
         to: planilla.userEmail,
         subject: `✅ Tu Planilla ${planilla.nroPlanilla} fue Aprobada`,
-        html: htmlContent
+        html: htmlContent,
       })
 
-      console.log(`✅ Email de aprobación enviado a: ${planilla.userEmail}`)
+      log.info(`Email de aprobacion enviado a: ${planilla.userEmail}`)
       return true
-
     } catch (error: any) {
-      console.error('❌ Error enviando email de aprobación:', error.message)
+      log.error('❌ Error enviando email de aprobación:', error.message)
       return false
     }
   }
@@ -305,7 +335,7 @@ export class PlanillaEmailService {
       if (!configLoaded || !planilla.userEmail) return false
 
       const settings = await prisma.notificationSettings.findUnique({
-        where: { id: 'default' }
+        where: { id: 'default' },
       })
 
       if (!settings?.enabled || !settings?.notifyOnRejection) return false
@@ -350,14 +380,13 @@ export class PlanillaEmailService {
         from: this.config!.emailFrom,
         to: planilla.userEmail,
         subject: `❌ Tu Planilla ${planilla.nroPlanilla} fue Rechazada`,
-        html: htmlContent
+        html: htmlContent,
       })
 
-      console.log(`✅ Email de rechazo enviado a: ${planilla.userEmail}`)
+      log.info(`Email de rechazo enviado a: ${planilla.userEmail}`)
       return true
-
     } catch (error: any) {
-      console.error('❌ Error enviando email de rechazo:', error.message)
+      log.error('❌ Error enviando email de rechazo:', error.message)
       return false
     }
   }
@@ -373,8 +402,8 @@ export class PlanillaEmailService {
         secure: config.smtpSecure,
         auth: {
           user: config.smtpUser,
-          pass: config.smtpPass
-        }
+          pass: config.smtpPass,
+        },
       })
 
       await transporter.verify()
@@ -387,20 +416,29 @@ export class PlanillaEmailService {
   /**
    * Notifica a los aprobadores que hay una nueva planilla de gastos reparables
    */
-  async notifyNewGastoReparable(planilla: { planillaId: string; nroPlanilla: string; userName: string; userEmail?: string; totalAmount: number; itemCount: number; createdAt: Date }): Promise<boolean> {
+  async notifyNewGastoReparable(planilla: {
+    planillaId: string
+    nroPlanilla: string
+    userName: string
+    userEmail?: string
+    totalAmount: number
+    itemCount: number
+    createdAt: Date
+    sedeId?: string | null
+  }): Promise<boolean> {
     try {
       const configLoaded = await this.loadConfig()
       if (!configLoaded) return false
 
       const settings = await prisma.notificationSettings.findUnique({
-        where: { id: 'default' }
+        where: { id: 'default' },
       })
 
       if (!settings?.enabled || !settings?.notifyOnNewPlanilla) return false
 
-      const approverEmails = await this.getApproverEmails()
+      const approverEmails = await this.getApproverEmails(planilla.sedeId)
       if (approverEmails.length === 0) {
-        console.log('⚠️ No hay emails de aprobadores configurados')
+        log.info('⚠️ No hay emails de aprobadores configurados')
         return false
       }
 
@@ -439,7 +477,7 @@ export class PlanillaEmailService {
         <p><strong>Fecha:</strong> ${planilla.createdAt.toLocaleDateString('es-PE')}</p>
       </div>
       <p>Por favor, revisa y aprueba esta planilla en el sistema.</p>
-      <a href="https://cockpit.azaleia.com.pe/gastos-reparables" class="btn">Ver Planilla</a>
+      <a href="https://aplicaciones.azaleia.com.pe/gestiondocumentos/gastos-reparables" class="btn">Ver Planilla</a>
     </div>
     <div class="footer">
       <p>Sistema Cockpit - Calzados Azaleia Perú S.A.</p>
@@ -453,14 +491,13 @@ export class PlanillaEmailService {
         from: this.config!.emailFrom,
         to: approverEmails,
         subject: `📄 Nueva Planilla de Gastos Reparables ${planilla.nroPlanilla} - ${planilla.userName}`,
-        html: htmlContent
+        html: htmlContent,
       })
 
-      console.log(`✅ Email de nueva planilla enviado a: ${approverEmails.join(', ')}`)
+      log.info(`Email de nueva planilla enviado a: ${approverEmails.join(', ')}`)
       return true
-
     } catch (error: any) {
-      console.error('❌ Error enviando email de nueva planilla:', error.message)
+      log.error('❌ Error enviando email de nueva planilla:', error.message)
       return false
     }
   }
@@ -468,13 +505,24 @@ export class PlanillaEmailService {
   /**
    * Notifica al usuario que su planilla de gastos reparables fue aprobada
    */
-  async notifyGastoReparableApproved(planilla: { planillaId: string; nroPlanilla: string; userName: string; userEmail?: string; totalAmount: number; itemCount: number; createdAt: Date }, approverName: string): Promise<boolean> {
+  async notifyGastoReparableApproved(
+    planilla: {
+      planillaId: string
+      nroPlanilla: string
+      userName: string
+      userEmail?: string
+      totalAmount: number
+      itemCount: number
+      createdAt: Date
+    },
+    approverName: string
+  ): Promise<boolean> {
     try {
       const configLoaded = await this.loadConfig()
       if (!configLoaded || !planilla.userEmail) return false
 
       const settings = await prisma.notificationSettings.findUnique({
-        where: { id: 'default' }
+        where: { id: 'default' },
       })
 
       if (!settings?.enabled || !settings?.notifyOnApproval) return false
@@ -516,14 +564,13 @@ export class PlanillaEmailService {
         from: this.config!.emailFrom,
         to: planilla.userEmail,
         subject: `✅ Tu Planilla ${planilla.nroPlanilla} fue Aprobada`,
-        html: htmlContent
+        html: htmlContent,
       })
 
-      console.log(`✅ Email de aprobación enviado a: ${planilla.userEmail}`)
+      log.info(`Email de aprobacion enviado a: ${planilla.userEmail}`)
       return true
-
     } catch (error: any) {
-      console.error('❌ Error enviando email de aprobación:', error.message)
+      log.error('❌ Error enviando email de aprobación:', error.message)
       return false
     }
   }
@@ -531,13 +578,25 @@ export class PlanillaEmailService {
   /**
    * Notifica al usuario que su planilla de gastos reparables fue rechazada
    */
-  async notifyGastoReparableRejected(planilla: { planillaId: string; nroPlanilla: string; userName: string; userEmail?: string; totalAmount: number; itemCount: number; createdAt: Date }, approverName: string, reason?: string): Promise<boolean> {
+  async notifyGastoReparableRejected(
+    planilla: {
+      planillaId: string
+      nroPlanilla: string
+      userName: string
+      userEmail?: string
+      totalAmount: number
+      itemCount: number
+      createdAt: Date
+    },
+    approverName: string,
+    reason?: string
+  ): Promise<boolean> {
     try {
       const configLoaded = await this.loadConfig()
       if (!configLoaded || !planilla.userEmail) return false
 
       const settings = await prisma.notificationSettings.findUnique({
-        where: { id: 'default' }
+        where: { id: 'default' },
       })
 
       if (!settings?.enabled || !settings?.notifyOnRejection) return false
@@ -582,14 +641,13 @@ export class PlanillaEmailService {
         from: this.config!.emailFrom,
         to: planilla.userEmail,
         subject: `❌ Tu Planilla ${planilla.nroPlanilla} fue Rechazada`,
-        html: htmlContent
+        html: htmlContent,
       })
 
-      console.log(`✅ Email de rechazo enviado a: ${planilla.userEmail}`)
+      log.info(`Email de rechazo enviado a: ${planilla.userEmail}`)
       return true
-
     } catch (error: any) {
-      console.error('❌ Error enviando email de rechazo:', error.message)
+      log.error('❌ Error enviando email de rechazo:', error.message)
       return false
     }
   }

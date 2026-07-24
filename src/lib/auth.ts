@@ -24,8 +24,8 @@ export const authOptions: NextAuthOptions = {
             OR: [
               { email: credentials.email },
               { username: credentials.email.toUpperCase() },
-              { username: credentials.email }
-            ]
+              { username: credentials.email },
+            ],
           },
           include: { organization: true },
         })
@@ -34,10 +34,7 @@ export const authOptions: NextAuthOptions = {
           return null
         }
 
-        const isValid = await bcrypt.compare(
-          credentials.password,
-          user.passwordHash
-        )
+        const isValid = await bcrypt.compare(credentials.password, user.passwordHash)
 
         if (!isValid) {
           return null
@@ -79,37 +76,31 @@ export const authOptions: NextAuthOptions = {
   },
   session: {
     strategy: 'jwt',
-    maxAge: 24 * 60 * 60, // 1 día (seguridad: reducido de 30 días)
-    updateAge: 60 * 60, // Refrescar token cada hora si hay actividad
+    maxAge: 8 * 60 * 60, // 8 horas (seguridad: app financiera)
+    updateAge: 30 * 60, // Refrescar token cada 30 min si hay actividad
   },
   // Configuración segura de cookies
   cookies: {
     sessionToken: {
-      name: process.env.NODE_ENV === 'production'
-        ? '__Secure-next-auth.session-token'
-        : 'next-auth.session-token',
+      name: process.env.NODE_ENV === 'production' ? '__Secure-next-auth.session-token' : 'next-auth.session-token',
       options: {
         httpOnly: true, // JavaScript no puede leer la cookie
         sameSite: 'lax', // Previene CSRF
-        path: '/',
+        path: '/gestiondocumentos',
         secure: process.env.NODE_ENV === 'production', // Solo HTTPS en producción
       },
     },
     callbackUrl: {
-      name: process.env.NODE_ENV === 'production'
-        ? '__Secure-next-auth.callback-url'
-        : 'next-auth.callback-url',
+      name: process.env.NODE_ENV === 'production' ? '__Secure-next-auth.callback-url' : 'next-auth.callback-url',
       options: {
         httpOnly: true,
         sameSite: 'lax',
-        path: '/',
+        path: '/gestiondocumentos',
         secure: process.env.NODE_ENV === 'production',
       },
     },
     csrfToken: {
-      name: process.env.NODE_ENV === 'production'
-        ? '__Host-next-auth.csrf-token'
-        : 'next-auth.csrf-token',
+      name: process.env.NODE_ENV === 'production' ? '__Host-next-auth.csrf-token' : 'next-auth.csrf-token',
       options: {
         httpOnly: true,
         sameSite: 'lax',

@@ -1,16 +1,45 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { useSession } from 'next-auth/react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
+import dynamic from 'next/dynamic'
+import {
+  Bot,
+  Shield,
+  BarChart3,
+  Cloud,
+  Link,
+  Key,
+  Target,
+  MessageSquare,
+  Lightbulb,
+  Building2,
+  Hash,
+  Zap,
+  CheckCircle2,
+  Mail,
+  Bell,
+  Package,
+  Rocket,
+  Gem,
+  Wallet,
+  RefreshCw,
+} from '@/lib/icons'
 
-export default function AdminPage() {
+import { apiUrl } from '@/lib/api-url'
+
+const NotificationsTab = dynamic(() => import('@/components/admin/NotificationsTab'), { ssr: false })
+const ErpSyncTab = dynamic(() => import('@/components/admin/ErpSyncTab'), { ssr: false })
+
+function AdminPageContent() {
   const { data: session, status } = useSession()
   const router = useRouter()
+  const searchParams = useSearchParams()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
-  const [activeTab, setActiveTab] = useState('gemini')
+  const [activeTab, setActiveTab] = useState(searchParams.get('tab') || 'gemini')
 
   const [formData, setFormData] = useState({
     awsAccessKey: '',
@@ -46,7 +75,7 @@ export default function AdminPage() {
 
   const loadSettings = async () => {
     try {
-      const response = await fetch('/api/settings')
+      const response = await fetch(apiUrl('/api/settings'))
       const data = await response.json()
 
       if (data.settings) {
@@ -99,14 +128,14 @@ export default function AdminPage() {
         webhookNotifications: formData.webhookNotifications,
       }
 
-      const response = await fetch('/api/settings', {
+      const response = await fetch(apiUrl('/api/settings'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       })
 
       if (response.ok) {
-        setMessage('✓ Configuración guardada exitosamente')
+        setMessage('Configuración guardada exitosamente')
         setFormData((prev) => ({
           ...prev,
           awsSecretKey: '',
@@ -115,11 +144,11 @@ export default function AdminPage() {
           sunatClientSecret: '',
         }))
       } else {
-        setMessage('✗ Error al guardar la configuración')
+        setMessage('Error al guardar la configuración')
       }
     } catch (error) {
       console.error('Save error:', error)
-      setMessage('✗ Error al guardar la configuración')
+      setMessage('Error al guardar la configuración')
     } finally {
       setSaving(false)
     }
@@ -132,7 +161,11 @@ export default function AdminPage() {
           <div className="inline-flex items-center justify-center w-12 h-12 bg-gradient-to-br from-indigo-600 to-purple-600 rounded-xl mb-3">
             <svg className="animate-spin h-6 w-6 text-white" fill="none" viewBox="0 0 24 24">
               <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+              <path
+                className="opacity-75"
+                fill="currentColor"
+                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+              ></path>
             </svg>
           </div>
           <p className="text-gray-600 text-sm font-medium">Cargando...</p>
@@ -142,12 +175,18 @@ export default function AdminPage() {
   }
 
   const tabs = [
-    { id: 'gemini', name: 'Gemini AI', icon: '🤖', gradient: 'from-purple-500 to-indigo-500' },
+    { id: 'gemini', name: 'Gemini AI', icon: Bot, gradient: 'from-purple-500 to-indigo-500' },
     // WhatsApp tab hidden - UI only, backend still functional
-    { id: 'sunat', name: 'SUNAT API', icon: '🔐', gradient: 'from-blue-600 to-indigo-600' },
-    { id: 'google', name: 'Google Sheets', icon: '📊', gradient: 'from-green-500 to-emerald-500' },
-    { id: 'aws', name: 'AWS Textract', icon: '☁️', gradient: 'from-orange-500 to-red-500' },
-    { id: 'integrations', name: 'Integraciones', icon: '🔗', gradient: 'from-blue-500 to-cyan-500' },
+    { id: 'sunat', name: 'SUNAT API', icon: Shield, gradient: 'from-blue-600 to-indigo-600' },
+    { id: 'google', name: 'Google Sheets', icon: BarChart3, gradient: 'from-green-500 to-emerald-500' },
+    { id: 'aws', name: 'AWS Textract', icon: Cloud, gradient: 'from-orange-500 to-red-500' },
+    { id: 'integrations', name: 'Integraciones', icon: Link, gradient: 'from-blue-500 to-cyan-500' },
+    ...(session?.user.role === 'SUPER_ADMIN'
+      ? [
+          { id: 'notifications', name: 'Notificaciones', icon: Bell, gradient: 'from-amber-500 to-orange-500' },
+          { id: 'erp-sync', name: 'Sinc. Contable', icon: RefreshCw, gradient: 'from-emerald-500 to-teal-500' },
+        ]
+      : []),
   ]
 
   return (
@@ -157,18 +196,25 @@ export default function AdminPage() {
         <div className="max-w-6xl mx-auto px-3 py-2.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <button
-                onClick={() => router.push('/')}
-                className="p-1.5 hover:bg-gray-100 rounded-lg transition-colors"
-              >
+              <button onClick={() => router.push('/')} className="p-1.5 hover:bg-gray-100 rounded-lg transition-colors">
                 <svg className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
                 </svg>
               </button>
               <div className="w-8 h-8 bg-gradient-to-br from-indigo-600 to-purple-600 rounded-lg flex items-center justify-center shadow-md">
                 <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"
+                  />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
+                  />
                 </svg>
               </div>
               <div>
@@ -185,21 +231,15 @@ export default function AdminPage() {
                   className="px-3 py-1.5 text-xs bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-lg font-semibold hover:from-indigo-700 hover:to-purple-700 transition-all shadow-md flex items-center gap-1.5"
                 >
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"
+                    />
                   </svg>
                   Usuarios
                 </button>
-                {session?.user.role === 'SUPER_ADMIN' && (
-                  <button
-                    onClick={() => router.push('/admin/configuracion-emails')}
-                    className="px-3 py-1.5 text-xs bg-gradient-to-r from-emerald-600 to-teal-600 text-white rounded-lg font-semibold hover:from-emerald-700 hover:to-teal-700 transition-all shadow-md flex items-center gap-1.5"
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                    </svg>
-                    Emails
-                  </button>
-                )}
               </div>
             )}
           </div>
@@ -216,14 +256,17 @@ export default function AdminPage() {
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`flex-1 min-w-[100px] py-2 px-3 rounded-lg text-xs font-semibold transition-all duration-300 ${
+                  onClick={() => {
+                    setActiveTab(tab.id)
+                    window.history.replaceState(null, '', `/admin?tab=${tab.id}`)
+                  }}
+                  className={`flex-1 min-w-[100px] py-2 px-3 rounded-lg text-xs font-semibold transition-all duration-300 flex items-center justify-center gap-1 ${
                     activeTab === tab.id
                       ? `bg-gradient-to-r ${tab.gradient} text-white shadow-md transform scale-[1.01]`
                       : 'text-gray-600 hover:bg-gray-100'
                   }`}
                 >
-                  <span className="text-base mr-1">{tab.icon}</span>
+                  <tab.icon className="w-4 h-4" />
                   <span>{tab.name}</span>
                 </button>
               ))}
@@ -236,8 +279,9 @@ export default function AdminPage() {
               <div className="bg-white/80 backdrop-blur-sm rounded-xl p-4 border border-purple-100 shadow-md">
                 <div className="flex items-start justify-between mb-3">
                   <div>
-                    <h2 className="text-lg font-bold bg-gradient-to-r from-purple-600 to-indigo-600 bg-clip-text text-transparent mb-1">
-                      🤖 Google AI Studio (Gemini Vision)
+                    <h2 className="text-lg font-bold bg-gradient-to-r from-purple-600 to-indigo-600 bg-clip-text text-transparent mb-1 flex items-center gap-2">
+                      <Bot className="w-5 h-5 text-purple-600" />
+                      Google AI Studio (Gemini Vision)
                     </h2>
                     <p className="text-xs text-gray-600">IA de última generación para análisis de facturas</p>
                   </div>
@@ -253,8 +297,9 @@ export default function AdminPage() {
 
                 <div className="space-y-3">
                   <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                      🔑 Gemini API Key
+                    <label className="block text-xs font-bold text-gray-700 mb-1.5 flex items-center gap-1">
+                      <Key className="w-4 h-4 inline" />
+                      Gemini API Key
                     </label>
                     <input
                       type="password"
@@ -265,7 +310,7 @@ export default function AdminPage() {
                     />
                     <p className="text-[10px] text-gray-500 mt-1 flex items-center gap-1.5">
                       <span className="inline-flex items-center gap-1 bg-green-100 text-green-700 px-1.5 py-0.5 rounded-full font-semibold">
-                        ✓ Gratis: 1,500 facturas/día
+                        <CheckCircle2 className="w-3 h-3 inline" /> Gratis: 1,500 facturas/día
                       </span>
                       <span className="text-gray-400">•</span>
                       <span>Muy económico después</span>
@@ -273,36 +318,43 @@ export default function AdminPage() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                      🎯 Modelo de Gemini
+                    <label className="block text-xs font-bold text-gray-700 mb-1.5 flex items-center gap-1">
+                      <Target className="w-4 h-4 inline" />
+                      Modelo de Gemini
                     </label>
                     <select
                       value={formData.geminiModel}
                       onChange={(e) => setFormData({ ...formData, geminiModel: e.target.value })}
                       className="w-full px-3 py-2 text-sm border-2 border-gray-200 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-gray-900 bg-white transition-all"
                     >
-                      <optgroup label="🆕 Gemini 3 (Diciembre 2025)">
-                        <option value="gemini-3-flash-preview">🚀 Gemini 3 Flash - Mejor precisión OCR (~100 docs/día gratis)</option>
-                        <option value="gemini-3-pro-preview">💎 Gemini 3 Pro - Máxima calidad (sin free tier)</option>
+                      <optgroup label="Gemini 3 (Diciembre 2025)">
+                        <option value="gemini-3-flash-preview">
+                          Gemini 3 Flash - Mejor precisión OCR (~100 docs/día gratis)
+                        </option>
+                        <option value="gemini-3-pro-preview">Gemini 3 Pro - Máxima calidad (sin free tier)</option>
                       </optgroup>
-                      <optgroup label="⚡ Gemini 2.5 (Estable)">
-                        <option value="gemini-2.5-flash">⚡ Gemini 2.5 Flash - Buen balance ($0.30/1M tokens)</option>
-                        <option value="gemini-2.5-flash-lite">💰 Gemini 2.5 Flash-Lite - Económico (~1000 docs/día gratis)</option>
-                        <option value="gemini-2.5-pro">🎯 Gemini 2.5 Pro - Alta precisión (50 docs/día gratis)</option>
+                      <optgroup label="Gemini 2.5 (Estable)">
+                        <option value="gemini-2.5-flash">Gemini 2.5 Flash - Buen balance ($0.30/1M tokens)</option>
+                        <option value="gemini-2.5-flash-lite">
+                          Gemini 2.5 Flash-Lite - Económico (~1000 docs/día gratis)
+                        </option>
+                        <option value="gemini-2.5-pro">Gemini 2.5 Pro - Alta precisión (50 docs/día gratis)</option>
                       </optgroup>
-                      <optgroup label="📦 Gemini 2.0 (Legacy)">
-                        <option value="gemini-2.0-flash-exp">📦 Gemini 2.0 Flash - ~1500 docs/día gratis</option>
-                        <option value="gemini-2.0-flash">📦 Gemini 2.0 Flash (Estable)</option>
+                      <optgroup label="Gemini 2.0 (Legacy)">
+                        <option value="gemini-2.0-flash-exp">Gemini 2.0 Flash - ~1500 docs/día gratis</option>
+                        <option value="gemini-2.0-flash">Gemini 2.0 Flash (Estable)</option>
                       </optgroup>
                     </select>
-                    <p className="mt-1 text-xs text-gray-500">
-                      💡 Recomendado: Gemini 3 Flash para mejor OCR, o 2.0 Flash para alto volumen gratis
+                    <p className="mt-1 text-xs text-gray-500 flex items-center gap-1">
+                      <Lightbulb className="w-3 h-3 inline" />
+                      Recomendado: Gemini 3 Flash para mejor OCR, o 2.0 Flash para alto volumen gratis
                     </p>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                      💬 Prompt Personalizado para Análisis de Facturas
+                    <label className="block text-xs font-bold text-gray-700 mb-1.5 flex items-center gap-1">
+                      <MessageSquare className="w-4 h-4 inline" />
+                      Prompt Personalizado para Análisis de Facturas
                     </label>
                     <textarea
                       value={formData.geminiPrompt}
@@ -320,8 +372,12 @@ Analiza esta factura peruana y extrae:
 - IGV
 - etc."
                     />
-                    <p className="text-[10px] text-gray-500 mt-1.5 bg-blue-50 border border-blue-200 rounded-lg p-2">
-                      💡 <strong>Tip:</strong> Deja en blanco para usar el prompt por defecto optimizado para facturas peruanas SUNAT
+                    <p className="text-[10px] text-gray-500 mt-1.5 bg-blue-50 border border-blue-200 rounded-lg p-2 flex items-start gap-1">
+                      <Lightbulb className="w-3 h-3 inline flex-shrink-0 mt-0.5" />
+                      <span>
+                        <strong>Tip:</strong> Deja en blanco para usar el prompt por defecto optimizado para facturas
+                        peruanas SUNAT
+                      </span>
                     </p>
                   </div>
                 </div>
@@ -335,8 +391,9 @@ Analiza esta factura peruana y extrae:
               <div className="bg-white/80 backdrop-blur-sm rounded-xl p-4 border border-blue-100 shadow-md">
                 <div className="flex items-start justify-between mb-3">
                   <div>
-                    <h2 className="text-lg font-bold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent mb-1">
-                      🔐 API de Validación SUNAT
+                    <h2 className="text-lg font-bold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent mb-1 flex items-center gap-2">
+                      <Shield className="w-5 h-5 text-blue-600" />
+                      API de Validación SUNAT
                     </h2>
                     <p className="text-xs text-gray-600">Verifica automáticamente los comprobantes contra SUNAT</p>
                   </div>
@@ -355,19 +412,36 @@ Analiza esta factura peruana y extrae:
                     <div className="flex items-start gap-2">
                       <div className="flex-shrink-0 mt-0.5">
                         <svg className="w-5 h-5 text-blue-600" fill="currentColor" viewBox="0 0 20 20">
-                          <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
+                          <path
+                            fillRule="evenodd"
+                            d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z"
+                            clipRule="evenodd"
+                          />
                         </svg>
                       </div>
                       <div>
                         <h3 className="font-bold text-blue-900 text-xs mb-0.5">¿Qué es esto?</h3>
                         <p className="text-[11px] text-blue-800 mb-1">
-                          La API de SUNAT te permite validar si una factura/boleta realmente existe en los sistemas oficiales.
+                          La API de SUNAT te permite validar si una factura/boleta realmente existe en los sistemas
+                          oficiales.
                         </p>
                         <ul className="text-[11px] text-blue-800 space-y-0.5">
-                          <li>• ✅ Detecta facturas falsas o clonadas</li>
-                          <li>• ✅ Verifica que el comprobante esté activo</li>
-                          <li>• ✅ Valida montos, RUC, serie y número</li>
-                          <li>• ✅ Comprobación oficial y legal</li>
+                          <li className="flex items-start gap-1">
+                            <CheckCircle2 className="w-3 h-3 inline text-green-600 flex-shrink-0 mt-0.5" />
+                            <span>Detecta facturas falsas o clonadas</span>
+                          </li>
+                          <li className="flex items-start gap-1">
+                            <CheckCircle2 className="w-3 h-3 inline text-green-600 flex-shrink-0 mt-0.5" />
+                            <span>Verifica que el comprobante esté activo</span>
+                          </li>
+                          <li className="flex items-start gap-1">
+                            <CheckCircle2 className="w-3 h-3 inline text-green-600 flex-shrink-0 mt-0.5" />
+                            <span>Valida montos, RUC, serie y número</span>
+                          </li>
+                          <li className="flex items-start gap-1">
+                            <CheckCircle2 className="w-3 h-3 inline text-green-600 flex-shrink-0 mt-0.5" />
+                            <span>Comprobación oficial y legal</span>
+                          </li>
                         </ul>
                       </div>
                     </div>
@@ -381,15 +455,17 @@ Analiza esta factura peruana y extrae:
                         onChange={(e) => setFormData({ ...formData, sunatEnabled: e.target.checked })}
                         className="w-4 h-4 text-blue-600 border-2 border-gray-300 rounded focus:ring-blue-500"
                       />
-                      <span className="text-xs font-bold text-gray-700">
-                        ⚡ Activar validación automática con SUNAT
+                      <span className="text-xs font-bold text-gray-700 flex items-center gap-1">
+                        <Zap className="w-4 h-4 inline" />
+                        Activar validación automática con SUNAT
                       </span>
                     </label>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                      🆔 Client ID
+                    <label className="block text-xs font-bold text-gray-700 mb-1.5 flex items-center gap-1">
+                      <Hash className="w-4 h-4 inline" />
+                      Client ID
                     </label>
                     <input
                       type="text"
@@ -402,8 +478,9 @@ Analiza esta factura peruana y extrae:
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                      🔑 Client Secret
+                    <label className="block text-xs font-bold text-gray-700 mb-1.5 flex items-center gap-1">
+                      <Key className="w-4 h-4 inline" />
+                      Client Secret
                     </label>
                     <input
                       type="password"
@@ -416,8 +493,9 @@ Analiza esta factura peruana y extrae:
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                      🏢 RUC de tu Empresa
+                    <label className="block text-xs font-bold text-gray-700 mb-1.5 flex items-center gap-1">
+                      <Building2 className="w-4 h-4 inline" />
+                      RUC de tu Empresa
                     </label>
                     <input
                       type="text"
@@ -437,7 +515,11 @@ Analiza esta factura peruana y extrae:
                   <div className="bg-green-50 border border-green-200 rounded-lg p-3">
                     <h4 className="font-bold text-green-900 text-xs mb-1.5 flex items-center gap-1.5">
                       <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-                        <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                        <path
+                          fillRule="evenodd"
+                          d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
+                          clipRule="evenodd"
+                        />
                       </svg>
                       ¿Cómo funciona?
                     </h4>
@@ -445,7 +527,7 @@ Analiza esta factura peruana y extrae:
                       <li>Gemini AI extrae los datos de la factura (RUC, serie, número, monto)</li>
                       <li>Automáticamente se consulta la API de SUNAT</li>
                       <li>SUNAT responde si el comprobante existe y es válido</li>
-                      <li>Se muestra un badge azul "✓ SUNAT" si es legítimo</li>
+                      <li>Se muestra un badge azul "SUNAT" si es legítimo</li>
                     </ol>
                   </div>
                 </div>
@@ -457,14 +539,13 @@ Analiza esta factura peruana y extrae:
           {activeTab === 'google' && (
             <div className="space-y-3 animate-fade-in-up">
               <div className="bg-white/80 backdrop-blur-sm rounded-xl p-4 border border-green-100 shadow-md">
-                <h2 className="text-lg font-bold bg-gradient-to-r from-green-600 to-emerald-600 bg-clip-text text-transparent mb-3">
-                  📊 Google Sheets / Drive
+                <h2 className="text-lg font-bold bg-gradient-to-r from-green-600 to-emerald-600 bg-clip-text text-transparent mb-3 flex items-center gap-2">
+                  <BarChart3 className="w-5 h-5 text-green-600" />
+                  Google Sheets / Drive
                 </h2>
                 <div className="space-y-3">
                   <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                      Service Account JSON
-                    </label>
+                    <label className="block text-xs font-bold text-gray-700 mb-1.5">Service Account JSON</label>
                     <textarea
                       value={formData.googleServiceAccount}
                       onChange={(e) => setFormData({ ...formData, googleServiceAccount: e.target.value })}
@@ -476,9 +557,7 @@ Analiza esta factura peruana y extrae:
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                        Google Sheets ID
-                      </label>
+                      <label className="block text-xs font-bold text-gray-700 mb-1.5">Google Sheets ID</label>
                       <input
                         type="text"
                         value={formData.googleSheetsId}
@@ -510,15 +589,14 @@ Analiza esta factura peruana y extrae:
           {activeTab === 'aws' && (
             <div className="space-y-3 animate-fade-in-up">
               <div className="bg-white/80 backdrop-blur-sm rounded-xl p-4 border border-orange-100 shadow-md">
-                <h2 className="text-lg font-bold bg-gradient-to-r from-orange-600 to-red-600 bg-clip-text text-transparent mb-3">
-                  ☁️ AWS Textract (OCR)
+                <h2 className="text-lg font-bold bg-gradient-to-r from-orange-600 to-red-600 bg-clip-text text-transparent mb-3 flex items-center gap-2">
+                  <Cloud className="w-5 h-5 text-orange-600" />
+                  AWS Textract (OCR)
                 </h2>
                 <div className="space-y-3">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                        AWS Access Key ID
-                      </label>
+                      <label className="block text-xs font-bold text-gray-700 mb-1.5">AWS Access Key ID</label>
                       <input
                         type="text"
                         value={formData.awsAccessKey}
@@ -529,9 +607,7 @@ Analiza esta factura peruana y extrae:
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                        AWS Secret Access Key
-                      </label>
+                      <label className="block text-xs font-bold text-gray-700 mb-1.5">AWS Secret Access Key</label>
                       <input
                         type="password"
                         value={formData.awsSecretKey}
@@ -543,9 +619,7 @@ Analiza esta factura peruana y extrae:
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                      AWS Region
-                    </label>
+                    <label className="block text-xs font-bold text-gray-700 mb-1.5">AWS Region</label>
                     <select
                       value={formData.awsRegion}
                       onChange={(e) => setFormData({ ...formData, awsRegion: e.target.value })}
@@ -566,14 +640,13 @@ Analiza esta factura peruana y extrae:
           {activeTab === 'integrations' && (
             <div className="space-y-3 animate-fade-in-up">
               <div className="bg-white/80 backdrop-blur-sm rounded-xl p-4 border border-blue-100 shadow-md">
-                <h2 className="text-lg font-bold bg-gradient-to-r from-blue-600 to-cyan-600 bg-clip-text text-transparent mb-3">
-                  🔗 Integraciones y Notificaciones
+                <h2 className="text-lg font-bold bg-gradient-to-r from-blue-600 to-cyan-600 bg-clip-text text-transparent mb-3 flex items-center gap-2">
+                  <Link className="w-5 h-5 text-blue-600" />
+                  Integraciones y Notificaciones
                 </h2>
                 <div className="space-y-3">
                   <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                      n8n Webhook URL
-                    </label>
+                    <label className="block text-xs font-bold text-gray-700 mb-1.5">n8n Webhook URL</label>
                     <input
                       type="url"
                       value={formData.n8nWebhookUrl}
@@ -592,8 +665,9 @@ Analiza esta factura peruana y extrae:
                         onChange={(e) => setFormData({ ...formData, emailNotifications: e.target.checked })}
                         className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
                       />
-                      <span className="text-xs text-gray-700 font-medium group-hover:text-blue-600 transition-colors">
-                        📧 Notificaciones por email
+                      <span className="text-xs text-gray-700 font-medium group-hover:text-blue-600 transition-colors flex items-center gap-1">
+                        <Mail className="w-4 h-4 inline" />
+                        Notificaciones por email
                       </span>
                     </label>
 
@@ -604,8 +678,9 @@ Analiza esta factura peruana y extrae:
                         onChange={(e) => setFormData({ ...formData, webhookNotifications: e.target.checked })}
                         className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
                       />
-                      <span className="text-xs text-gray-700 font-medium group-hover:text-blue-600 transition-colors">
-                        🔔 Notificaciones vía webhook
+                      <span className="text-xs text-gray-700 font-medium group-hover:text-blue-600 transition-colors flex items-center gap-1">
+                        <Bell className="w-4 h-4 inline" />
+                        Notificaciones vía webhook
                       </span>
                     </label>
                   </div>
@@ -614,11 +689,25 @@ Analiza esta factura peruana y extrae:
             </div>
           )}
 
-          {/* Message - Compacto */}
-          {message && (
+          {/* Notifications Tab */}
+          {activeTab === 'notifications' && (
+            <div className="animate-fade-in-up">
+              <NotificationsTab />
+            </div>
+          )}
+
+          {/* Sincronización con el contable (ERP) Tab */}
+          {activeTab === 'erp-sync' && (
+            <div className="animate-fade-in-up">
+              <ErpSyncTab />
+            </div>
+          )}
+
+          {/* Message - Compacto (hidden on notifications tab) */}
+          {message && activeTab !== 'notifications' && activeTab !== 'erp-sync' && (
             <div
               className={`p-3 rounded-xl border-2 text-sm font-semibold animate-scale-in ${
-                message.includes('Error') || message.includes('✗')
+                message.includes('Error')
                   ? 'bg-red-50 border-red-500 text-red-700'
                   : 'bg-green-50 border-green-500 text-green-700'
               }`}
@@ -627,17 +716,21 @@ Analiza esta factura peruana y extrae:
             </div>
           )}
 
-          {/* Submit button - Compacto */}
+          {/* Submit button - hidden on notifications tab */}
           <button
             type="submit"
             disabled={saving}
-            className="w-full bg-gradient-to-r from-indigo-600 to-purple-600 text-white py-2.5 rounded-xl text-sm font-bold hover:from-indigo-700 hover:to-purple-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all transform hover:scale-[1.01] active:scale-[0.99] shadow-md hover:shadow-lg"
+            className={`w-full bg-gradient-to-r from-indigo-600 to-purple-600 text-white py-2.5 rounded-xl text-sm font-bold hover:from-indigo-700 hover:to-purple-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all transform hover:scale-[1.01] active:scale-[0.99] shadow-md hover:shadow-lg ${activeTab === 'notifications' || activeTab === 'erp-sync' ? 'hidden' : ''}`}
           >
             {saving ? (
               <span className="flex items-center justify-center gap-2">
                 <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
                   <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                  <path
+                    className="opacity-75"
+                    fill="currentColor"
+                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                  ></path>
                 </svg>
                 Guardando...
               </span>
@@ -685,5 +778,19 @@ Analiza esta factura peruana y extrae:
         }
       `}</style>
     </div>
+  )
+}
+
+export default function AdminPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center">
+          <p className="text-gray-500">Cargando...</p>
+        </div>
+      }
+    >
+      <AdminPageContent />
+    </Suspense>
   )
 }

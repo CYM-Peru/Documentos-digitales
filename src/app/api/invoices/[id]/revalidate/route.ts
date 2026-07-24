@@ -4,11 +4,11 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { decrypt } from '@/lib/encryption'
 import { SunatService } from '@/services/sunat'
+import { createLogger } from '@/lib/logger'
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
+const log = createLogger('api/invoices/[id]/revalidate')
+
+export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
   try {
     const session = await getServerSession(authOptions)
 
@@ -46,7 +46,7 @@ export async function POST(
       return NextResponse.json(
         {
           error: `Este tipo de documento (${invoice.documentTypeCode}) no requiere verificación SUNAT`,
-          info: 'Solo Facturas (01), Boletas (03), Notas de Crédito (07) y Notas de Débito (08) se verifican en SUNAT.'
+          info: 'Solo Facturas (01), Boletas (03), Notas de Crédito (07) y Notas de Débito (08) se verifican en SUNAT.',
         },
         { status: 400 }
       )
@@ -58,10 +58,7 @@ export async function POST(
     })
 
     if (!settings || !settings.sunatEnabled) {
-      return NextResponse.json(
-        { error: 'SUNAT integration not configured' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: 'SUNAT integration not configured' }, { status: 400 })
     }
 
     // Convertir datos al formato SUNAT
@@ -70,14 +67,11 @@ export async function POST(
       documentTypeCode: invoice.documentTypeCode,
       serieNumero: invoice.serieNumero,
       invoiceDate: invoice.invoiceDate || undefined,
-      totalAmount: invoice.totalAmount,
+      totalAmount: invoice.totalAmount ? Number(invoice.totalAmount) : undefined,
     })
 
     if (!datosParaSunat) {
-      return NextResponse.json(
-        { error: 'Could not convert invoice data to SUNAT format' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: 'Could not convert invoice data to SUNAT format' }, { status: 400 })
     }
 
     // Inicializar servicio SUNAT
@@ -88,8 +82,7 @@ export async function POST(
     })
 
     // Validar con SUNAT (con reintentos inteligentes)
-    const { resultado, intentos, variacionUsada } =
-      await sunatService.validarComprobanteConReintentos(datosParaSunat)
+    const { resultado, intentos, variacionUsada } = await sunatService.validarComprobanteConReintentos(datosParaSunat)
 
     const interpretacion = SunatService.interpretarEstado(resultado.estadoCp)
 
@@ -118,11 +111,8 @@ export async function POST(
         verificadoEn: new Date().toISOString(),
       },
     })
-  } catch (error: any) {
-    console.error('Revalidation error:', error)
-    return NextResponse.json(
-      { error: error.message || 'Failed to revalidate with SUNAT' },
-      { status: 500 }
-    )
+  } catch (error) {
+    log.error('Revalidation error', error)
+    return NextResponse.json({ error: 'Error al revalidar con SUNAT' }, { status: 500 })
   }
 }

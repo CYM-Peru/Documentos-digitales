@@ -4,6 +4,9 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { SqlServerService } from '@/services/sqlserver'
 import { decrypt } from '@/lib/encryption'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('api/cajas-chicas')
 
 /**
  * GET /api/cajas-chicas - Obtiene las cajas chicas del usuario logueado
@@ -27,9 +30,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url)
     const soloAbiertasParam = searchParams.get('soloAbiertas')
     const soloAbiertas: boolean | null =
-      soloAbiertasParam === null ? true :
-      soloAbiertasParam === 'null' ? null :
-      soloAbiertasParam !== 'false'
+      soloAbiertasParam === null ? true : soloAbiertasParam === 'null' ? null : soloAbiertasParam !== 'false'
 
     // Modo trabajo: filtrar solo las del usuario aunque sea admin
     const modoTrabajo = searchParams.get('modoTrabajo') === 'true'
@@ -37,13 +38,28 @@ export async function GET(request: NextRequest) {
     // Filtro por CodLocal específico (para admins que quieren ver de otro local)
     const filterByCodLocal = searchParams.get('filterByCodLocal') || ''
 
-    // Obtener configuración de SQL Server
-    const settings = await prisma.organizationSettings.findFirst({
-      where: {
-        organizationId: session.user.organizationId,
-        sqlServerEnabled: true,
-      },
-    })
+    // settings y user (con su sede) son consultas Prisma independientes -> en paralelo
+    const [settings, user] = await Promise.all([
+      prisma.organizationSettings.findFirst({
+        where: {
+          organizationId: session.user.organizationId,
+          sqlServerEnabled: true,
+        },
+      }),
+      prisma.user.findUnique({
+        where: { id: session.user.id },
+        select: {
+          username: true,
+          email: true,
+          sede: {
+            select: {
+              codLocal: true,
+              nombre: true,
+            },
+          },
+        },
+      }),
+    ])
 
     if (!settings?.sqlServerHost) {
       return NextResponse.json({
@@ -52,35 +68,22 @@ export async function GET(request: NextRequest) {
       })
     }
 
-    // Solo SUPER_ADMIN y STAFF pueden ver TODAS las cajas chicas
-    // Todos los demás (incluyendo APROBADOR, VERIFICADOR, USER_L1, USER_L2, etc.) ven solo las de su CodLocal
-    const canViewAll = ['SUPER_ADMIN', 'STAFF'].includes(session.user.role)
-
-    // Obtener el usuario con su sede para saber su CodLocal
-    const user = await prisma.user.findUnique({
-      where: { id: session.user.id },
-      select: {
-        username: true,
-        email: true,
-        sede: {
-          select: {
-            codLocal: true,
-            nombre: true
-          }
-        }
-      },
-    })
+    // Solo SUPER_ADMIN, STAFF y SUPERVISOR_TIENDAS ven TODAS las cajas chicas.
+    // Los demás (APROBADOR, VERIFICADOR, USER_L1, USER_L2, etc.) solo las de su CodLocal.
+    const canViewAll = ['SUPER_ADMIN', 'STAFF', 'SUPERVISOR_TIENDAS'].includes(session.user.role)
 
     const userCodLocal = user?.sede?.codLocal || null
 
-    console.log('💰💰💰 [CAJAS-CHICAS API] ===== INICIO =====')
-    console.log('💰 User email:', user?.email)
-    console.log('💰 User role:', session.user.role)
-    console.log('💰 Sede:', user?.sede?.nombre)
-    console.log('💰 CodLocal del usuario:', userCodLocal)
-    console.log('💰 Can view all:', canViewAll)
-    console.log('💰 Solo abiertas:', soloAbiertas)
-    console.log('💰 Modo trabajo:', modoTrabajo)
+    log.info('[CAJAS-CHICAS API] ===== INICIO =====')
+    log.info('User info', {
+      email: user?.email,
+      role: session.user.role,
+      sede: user?.sede?.nombre,
+      codLocal: userCodLocal,
+      canViewAll,
+      soloAbiertas,
+      modoTrabajo,
+    })
 
     // Conectar a SQL Server
     const sqlService = new SqlServerService({
@@ -106,7 +109,7 @@ export async function GET(request: NextRequest) {
     } else if (!canViewAll) {
       filterCodLocal = userCodLocal
       if (!filterCodLocal) {
-        console.log('⚠️ Usuario sin CodLocal asignado, no puede ver cajas chicas')
+        log.warn('Usuario sin CodLocal asignado, no puede ver cajas chicas')
         await sqlService.close()
         return NextResponse.json({
           success: true,
@@ -115,17 +118,17 @@ export async function GET(request: NextRequest) {
         })
       }
     }
-    console.log('💰 Filtrando por CodLocal:', filterCodLocal || 'TODAS (sin filtro)')
+    log.info('Filtrando por CodLocal', { codLocal: filterCodLocal || 'TODAS (sin filtro)' })
 
     // Obtener cajas chicas filtradas por CodLocal
     const cajasChicas = await sqlService.getCajasChicasByCodLocal(filterCodLocal, soloAbiertas)
 
-    console.log('💰 Número de cajas chicas encontradas:', cajasChicas.length)
+    log.info('Número de cajas chicas encontradas', { count: cajasChicas.length })
 
     // Cerrar conexión
     await sqlService.close()
 
-    console.log('💰💰💰 [CAJAS-CHICAS API] ===== FIN =====')
+    log.info('[CAJAS-CHICAS API] ===== FIN =====')
 
     return NextResponse.json({
       success: true,
@@ -135,11 +138,8 @@ export async function GET(request: NextRequest) {
       soloAbiertas,
       modoTrabajo,
     })
-  } catch (error: any) {
-    console.error('Get cajas chicas error:', error)
-    return NextResponse.json(
-      { error: error.message || 'Failed to get cajas chicas' },
-      { status: 500 }
-    )
+  } catch (error) {
+    log.error('Get cajas chicas error', error)
+    return NextResponse.json({ error: 'Error al obtener cajas chicas' }, { status: 500 })
   }
 }

@@ -14,7 +14,7 @@ export const COMPANY_INFO = {
   /** Datos para gastos reparables */
   gastoReparable: {
     razonSocial: 'CALZADOS AZALEIA PERU S.A.',
-    ruc: '20374412524',
+    ruc: '90000000006',
   },
   /** Datos generales de la empresa */
   general: {
@@ -31,42 +31,40 @@ export const FILE_CONFIG = {
   /** Tamaño máximo de archivo (10MB) */
   maxFileSize: 10 * 1024 * 1024,
   /** Tipos MIME permitidos para imágenes */
-  allowedImageTypes: [
-    'image/jpeg',
-    'image/png',
-    'image/gif',
-    'image/webp',
-    'image/heic',
-  ],
+  allowedImageTypes: ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/heic'],
   /** Tipos MIME permitidos para documentos */
-  allowedDocTypes: [
-    'application/pdf',
-    'application/xml',
-    'text/xml',
-  ],
+  allowedDocTypes: ['application/pdf', 'application/xml', 'text/xml'],
 } as const
 
 // ============ TIPOS DE DOCUMENTO ============
 
-export const DOCUMENT_TYPES = {
+export const DOCUMENT_TYPES: Record<string, string> = {
   '01': 'FACTURA',
+  '02': 'RECIBO POR HONORARIOS',
   '03': 'BOLETA',
   '07': 'NOTA DE CREDITO',
   '08': 'NOTA DE DEBITO',
   '09': 'GUIA DE REMISION',
   '12': 'TICKET',
+  '20': 'COMPROBANTE DE RETENCION',
+  '31': 'GUIA REMISION TRANSPORTISTA',
+  '40': 'COMPROBANTE DE PERCEPCION',
   '00': 'OTROS',
-} as const
+}
 
-export const DOCUMENT_TYPE_CODES = {
+export const DOCUMENT_TYPE_CODES: Record<string, string> = {
   FACTURA: '01',
+  RECIBO_HONORARIOS: '02',
   BOLETA: '03',
   NOTA_CREDITO: '07',
   NOTA_DEBITO: '08',
   GUIA_REMISION: '09',
   TICKET: '12',
+  COMPROBANTE_RETENCION: '20',
+  GUIA_REMISION_TRANSPORTISTA: '31',
+  COMPROBANTE_PERCEPCION: '40',
   OTROS: '00',
-} as const
+}
 
 // ============ CONFIGURACIÓN FISCAL ============
 
@@ -100,11 +98,10 @@ export const PAGINATION = {
 export const ROLES = {
   SUPER_ADMIN: 'SUPER_ADMIN',
   ORG_ADMIN: 'ORG_ADMIN',
-  ADMIN: 'ADMIN',
   STAFF: 'STAFF',
   VERIFICADOR: 'VERIFICADOR',
   APROBADOR: 'APROBADOR',
-  SUPERVISOR: 'SUPERVISOR',
+  SUPERVISOR_TIENDAS: 'SUPERVISOR_TIENDAS',
   USER_L1: 'USER_L1',
   USER_L1_TIENDAS: 'USER_L1_TIENDAS',
   USER_L2: 'USER_L2',
@@ -115,11 +112,10 @@ export const ROLES = {
 export const ROLES_VIEW_ALL = [
   ROLES.SUPER_ADMIN,
   ROLES.ORG_ADMIN,
-  ROLES.ADMIN,
   ROLES.STAFF,
   ROLES.VERIFICADOR,
   ROLES.APROBADOR,
-  ROLES.SUPERVISOR,
+  ROLES.SUPERVISOR_TIENDAS,
 ] as const
 
 /** Roles que pueden aprobar documentos */
@@ -132,11 +128,7 @@ export const ROLES_CAN_APPROVE = [
 ] as const
 
 /** Roles que pueden eliminar documentos */
-export const ROLES_CAN_DELETE = [
-  ROLES.SUPER_ADMIN,
-  ROLES.STAFF,
-  ROLES.ADMIN,
-] as const
+export const ROLES_CAN_DELETE = [ROLES.SUPER_ADMIN, ROLES.STAFF, ROLES.ORG_ADMIN] as const
 
 // ============ ESTADOS ============
 
@@ -147,6 +139,7 @@ export const APPROVAL_STATUS = {
 } as const
 
 export const INVOICE_STATUS = {
+  PENDING: 'PENDING',
   PROCESSING: 'PROCESSING',
   COMPLETED: 'COMPLETED',
   FAILED: 'FAILED',
@@ -161,6 +154,13 @@ export const SQL_SERVER_CONFIG = {
   connectionTimeout: 30000,
   /** Timeout de request (ms) */
   requestTimeout: 30000,
+} as const
+
+// ============ LÍMITES DE MOVILIDAD ============
+
+export const MOVILIDAD_CONFIG = {
+  /** Monto máximo permitido por día para gastos de movilidad (S/) */
+  maxMontoDiario: 45.2,
 } as const
 
 // ============ RATE LIMITING ============

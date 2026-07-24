@@ -3,12 +3,45 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { SunatService } from '@/services/sunat'
-import { decrypt } from '@/lib/encryption'
+import { createLogger } from '@/lib/logger'
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
+const log = createLogger('api/invoices/[id]/ruc')
+
+/**
+ * Consulta RUC en el Padrón Reducido de SUNAT (base local SQLite).
+ * 18 millones de RUCs, consulta en ~4ms.
+ */
+function consultarPadronLocal(
+  ruc: string
+): { razonSocial: string; estado: string; condicion: string; direccion: string } | null {
+  try {
+     
+    const { execFileSync } = require('child_process')
+    const result = execFileSync(
+      'sqlite3',
+      [
+        '/opt/invoice-system/data/padron_ruc.db',
+        `SELECT razon_social, estado, condicion, direccion FROM ruc WHERE ruc='${ruc.replace(/'/g, '')}' LIMIT 1;`,
+      ],
+      { encoding: 'utf8', timeout: 5000 }
+    )
+
+    if (!result.trim()) return null
+
+    const parts = result.trim().split('|')
+    return {
+      razonSocial: parts[0] || '',
+      estado: parts[1] || '',
+      condicion: parts[2] || '',
+      direccion: parts[3] || '',
+    }
+  } catch (error) {
+    log.error('Error consultando Padrón Local:', error)
+    return null
+  }
+}
+
+export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
   try {
     const session = await getServerSession(authOptions)
 
@@ -16,7 +49,6 @@ export async function GET(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    // Obtener la factura
     const invoice = await prisma.invoice.findUnique({
       where: { id: params.id },
     })
@@ -25,90 +57,63 @@ export async function GET(
       return NextResponse.json({ error: 'Invoice not found' }, { status: 404 })
     }
 
-    // Verificar que pertenece a la organización del usuario
     if (invoice.organizationId !== session.user.organizationId) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
-    // Verificar que tenemos el RUC
     if (!invoice.rucEmisor) {
+      return NextResponse.json({ error: 'Este documento no tiene RUC registrado' }, { status: 400 })
+    }
+
+    const ruc = invoice.rucEmisor
+
+    // ── Consultar Padrón Reducido SUNAT (local, instantáneo) ──
+    const padronData = consultarPadronLocal(ruc)
+
+    if (!padronData) {
       return NextResponse.json(
-        { error: 'RUC not available for this invoice' },
-        { status: 400 }
+        {
+          success: false,
+          error: 'RUC no encontrado en el Padrón de SUNAT',
+        },
+        { status: 404 }
       )
     }
 
-    // Obtener configuración SUNAT
-    const settings = await prisma.organizationSettings.findUnique({
-      where: { organizationId: session.user.organizationId },
-    })
+    log.info(`RUC ${ruc} encontrado: ${padronData.razonSocial}`)
 
-    if (
-      !settings ||
-      !settings.sunatEnabled ||
-      !settings.sunatClientId ||
-      !settings.sunatClientSecret ||
-      !settings.sunatRuc
-    ) {
-      return NextResponse.json(
-        { error: 'SUNAT not configured for this organization' },
-        { status: 400 }
-      )
+    // ── Auto-actualizar factura ──
+    const updateData: Record<string, string> = {}
+    if (padronData.razonSocial) {
+      updateData.razonSocialEmisor = padronData.razonSocial
+      updateData.vendorName = padronData.razonSocial
+    }
+    if (padronData.direccion) {
+      updateData.domicilioFiscalEmisor = padronData.direccion
+    }
+    if (padronData.estado) {
+      updateData.sunatEstadoRuc = padronData.estado
     }
 
-    console.log('🔍 Consultando RUC en SUNAT:', invoice.rucEmisor)
-
-    // Consultar RUC directamente en SUNAT
-    const sunatService = new SunatService({
-      clientId: decrypt(settings.sunatClientId),
-      clientSecret: decrypt(settings.sunatClientSecret),
-      rucEmpresa: settings.sunatRuc,
+    await prisma.invoice.update({
+      where: { id: params.id },
+      data: updateData,
     })
-
-    const rucData = await sunatService.consultarRuc(invoice.rucEmisor)
-
-    // Interpretar estado del RUC
-    const estadoInterpretado = SunatService.interpretarEstadoRuc(rucData.descEstado)
-
-    // Construir dirección completa desde domicilio fiscal
-    let direccion = ''
-    if (rucData.domicilioFiscal) {
-      const df = rucData.domicilioFiscal
-      if (df.descTipvia && df.descNomvia) {
-        direccion = `${df.descTipvia} ${df.descNomvia}`
-        if (df.descNumer) direccion += ` ${df.descNumer}`
-        if (df.descInterior) direccion += ` Int. ${df.descInterior}`
-        if (df.descDpto) direccion += ` Dpto. ${df.descDpto}`
-        if (df.descDist) direccion += `, ${df.descDist}`
-        if (df.descProv) direccion += `, ${df.descProv}`
-        if (df.descDep) direccion += `, ${df.descDep}`
-      }
-    }
-
-    console.log('✅ RUC consultado exitosamente:', rucData.ddpNombre)
 
     return NextResponse.json({
       success: true,
+      source: 'padron_sunat',
       data: {
-        ruc: rucData.ddpNumruc,
-        razonSocial: rucData.ddpNombre,
-        direccion: direccion || invoice.domicilioFiscalEmisor || 'No disponible',
-        estado: rucData.descEstado || 'No disponible',
-        estadoInterpretado: estadoInterpretado,
-        condicionDomicilio: rucData.descFlag22 || 'No disponible',
-        actividadEconomica: rucData.domicilioFiscal?.descCiiu || 'No disponible',
-        codigoCIIU: rucData.domicilioFiscal?.ddpCiiu || 'No disponible',
-        tipoEmpresa: rucData.descTpoemp || 'No disponible',
-        departamento: rucData.descDep || '',
-        provincia: rucData.descProv || '',
-        distrito: rucData.descDist || '',
+        ruc,
+        razonSocial: padronData.razonSocial,
+        direccion: padronData.direccion || 'No disponible',
+        estado: padronData.estado || 'No disponible',
+        condicion: padronData.condicion || 'No disponible',
+        estadoInterpretado: SunatService.interpretarEstadoRuc(padronData.estado || undefined),
       },
     })
-  } catch (error: any) {
-    console.error('❌ Error consultando RUC:', error)
-    return NextResponse.json(
-      { error: error.message || 'Failed to query RUC from SUNAT' },
-      { status: 500 }
-    )
+  } catch (error) {
+    log.error('Error consultando RUC', error)
+    return NextResponse.json({ error: 'Error al consultar RUC' }, { status: 500 })
   }
 }

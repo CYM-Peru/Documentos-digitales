@@ -7,6 +7,11 @@ import { decrypt } from '@/lib/encryption'
 import { validateOrigin, CSRF_ERROR_RESPONSE } from '@/lib/csrf'
 import { logCrud } from '@/services/audit'
 import { sanitizeText } from '@/lib/sanitize'
+import { createLogger, getErrorMessage } from '@/lib/logger'
+import { ApiError } from '@/lib/api-error'
+import { invoiceUpdateSchema } from '@/lib/schemas'
+
+const log = createLogger('api/invoices/[id]')
 
 // Función para obtener el servicio de SQL Server
 async function getSqlServerService(): Promise<SqlServerService | null> {
@@ -25,16 +30,13 @@ async function getSqlServerService(): Promise<SqlServerService | null> {
       trustServerCertificate: settings.sqlServerTrustCert ?? true,
     })
   } catch (error) {
-    console.error('Error obteniendo SQL Server service:', error)
+    log.error('Error obteniendo SQL Server service', error)
     return null
   }
 }
 
 // GET - Obtener una factura específica
-export async function GET(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
+export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
   try {
     const session = await getServerSession(authOptions)
     if (!session?.user) {
@@ -58,17 +60,13 @@ export async function GET(
     }
 
     return NextResponse.json({ success: true, invoice })
-  } catch (error: any) {
-    console.error('Error obteniendo factura:', error)
-    return NextResponse.json({ error: error.message }, { status: 500 })
+  } catch (error) {
+    return ApiError.handle(error, 'api/invoices/[id]', 'Error al obtener factura')
   }
 }
 
 // PATCH - Actualizar una factura
-export async function PATCH(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
+export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
   try {
     const session = await getServerSession(authOptions)
     if (!session?.user) {
@@ -76,6 +74,14 @@ export async function PATCH(
     }
 
     const body = await request.json()
+    const validation = invoiceUpdateSchema.safeParse(body)
+    if (!validation.success) {
+      return NextResponse.json(
+        { error: 'Datos inválidos', details: validation.error.flatten().fieldErrors },
+        { status: 400 }
+      )
+    }
+    const validData = validation.data
     const {
       // Campos de gestión
       observacion,
@@ -105,7 +111,7 @@ export async function PATCH(
       domicilioFiscalEmisor,
       anotacionManuscrita,
       resumenItems,
-    } = body
+    } = validData
 
     // Preparar datos para actualizar en PostgreSQL
     const updateData: Record<string, unknown> = {}
@@ -127,11 +133,12 @@ export async function PATCH(
     if (documentType !== undefined) updateData.documentType = documentType
     if (documentTypeCode !== undefined) updateData.documentTypeCode = documentTypeCode
 
-    // Campos de montos
-    if (subtotal !== undefined) updateData.subtotal = subtotal !== null ? parseFloat(subtotal) : null
-    if (igvMonto !== undefined) updateData.igvMonto = igvMonto !== null ? parseFloat(igvMonto) : null
-    if (igvTasa !== undefined) updateData.igvTasa = igvTasa !== null ? parseFloat(igvTasa) : null
-    if (totalAmount !== undefined) updateData.totalAmount = totalAmount !== null ? parseFloat(totalAmount) : null
+    // Campos de montos (Zod ya valida tipo number y rango, solo redondear a 2 decimales)
+    if (subtotal !== undefined) updateData.subtotal = subtotal !== null ? Math.round(subtotal * 100) / 100 : null
+    if (igvMonto !== undefined) updateData.igvMonto = igvMonto !== null ? Math.round(igvMonto * 100) / 100 : null
+    if (igvTasa !== undefined) updateData.igvTasa = igvTasa
+    if (totalAmount !== undefined)
+      updateData.totalAmount = totalAmount !== null ? Math.round(totalAmount * 100) / 100 : null
     if (currency !== undefined) updateData.currency = currency
 
     // Campos adicionales
@@ -142,9 +149,9 @@ export async function PATCH(
     if (anotacionManuscrita !== undefined) updateData.anotacionManuscrita = sanitizeText(anotacionManuscrita)
     if (resumenItems !== undefined) updateData.resumenItems = sanitizeText(resumenItems)
 
-    // Actualizar en PostgreSQL
+    // Actualizar en PostgreSQL (con org isolation)
     const invoice = await prisma.invoice.update({
-      where: { id: params.id },
+      where: { id: params.id, organizationId: session.user.organizationId },
       data: updateData,
       include: {
         user: { select: { name: true, email: true } },
@@ -160,7 +167,7 @@ export async function PATCH(
         const isCajaChica = invoice.tipoOperacion === 'CAJA_CHICA'
         const tableName = isCajaChica ? 'CntCtaCajaChicaDocumentosIA' : 'CntCtaRendicionDocumentosIA'
 
-        console.log(`📊 SQL Server - Sincronizando factura ${invoice.id} en ${tableName}`)
+        log.info(`SQL Server - Sincronizando factura ${invoice.id} en ${tableName}`)
 
         const pool = await (sqlService as any).getPool()
 
@@ -203,15 +210,15 @@ export async function PATCH(
           }
           if (invoice.subtotal !== undefined) {
             setClauses.push('[Subtotal Factura] = @Subtotal')
-            request.input('Subtotal', sql.Float, invoice.subtotal)
+            request.input('Subtotal', sql.Decimal(18, 2), invoice.subtotal)
           }
           if (invoice.igvMonto !== undefined) {
             setClauses.push('[IGV] = @IGV')
-            request.input('IGV', sql.Float, invoice.igvMonto)
+            request.input('IGV', sql.Decimal(18, 2), invoice.igvMonto)
           }
           if (invoice.totalAmount !== undefined) {
             setClauses.push('[Total Factura] = @TotalFactura')
-            request.input('TotalFactura', sql.Float, invoice.totalAmount)
+            request.input('TotalFactura', sql.Decimal(18, 2), invoice.totalAmount)
           }
           if (invoice.currency !== undefined) {
             setClauses.push('[Moneda] = @Moneda')
@@ -223,7 +230,7 @@ export async function PATCH(
           }
           if (isCajaChica && invoice.codLocal !== undefined) {
             setClauses.push('[CodLocal] = @CodLocal')
-            request.input('CodLocal', sql.VarChar(20), invoice.codLocal)
+            request.input('CodLocal', sql.Int, invoice.codLocal ? parseInt(String(invoice.codLocal), 10) : 1)
           }
           // Descripción/Concepto
           if (invoice.conceptoGasto || invoice.glosaEditada) {
@@ -238,16 +245,70 @@ export async function PATCH(
               WHERE [ID] = @ID
             `)
             sqlServerSynced = true
-            console.log(`✅ SQL Server - Factura ${invoice.id} actualizada en ${tableName}`)
+            log.info(`SQL Server - Factura ${invoice.id} actualizada en ${tableName}`)
           }
         } else {
-          console.log(`⚠️ SQL Server - Factura ${invoice.id} no existe en ${tableName}, no se puede sincronizar`)
+          // La factura NO existe en SQL Server (fue rechazada por datos incompletos en el OCR inicial).
+          // Si ahora tiene los campos requeridos, insertarla por primera vez (re-export).
+          const hasRequiredFields =
+            invoice.totalAmount != null &&
+            Number(invoice.totalAmount) > 0 &&
+            invoice.serieNumero != null &&
+            invoice.serieNumero !== '' &&
+            invoice.invoiceDate != null
+
+          if (hasRequiredFields) {
+            log.info(`SQL Server - Factura ${invoice.id} no existía, re-exportando con datos corregidos`)
+
+            // Construir InvoiceData con el mismo mapeo que invoice-export-pipeline.ts
+            const invoiceDataForInsert = {
+              id: invoice.id,
+              status: invoice.status,
+              invoiceDate: invoice.invoiceDate ?? undefined,
+              rucEmisor: invoice.rucEmisor ?? undefined,
+              razonSocialEmisor: invoice.razonSocialEmisor ?? undefined,
+              serieNumero: invoice.serieNumero ?? undefined,
+              documentType: invoice.documentType ?? undefined,
+              documentTypeCode: invoice.documentTypeCode ?? undefined,
+              subtotal: invoice.subtotal != null ? Number(invoice.subtotal) : undefined,
+              igvMonto: invoice.igvMonto != null ? Number(invoice.igvMonto) : undefined,
+              totalAmount: invoice.totalAmount != null ? Number(invoice.totalAmount) : undefined,
+              currency: invoice.currency ?? undefined,
+              sunatVerified: invoice.sunatVerified ?? undefined,
+              sunatEstadoCp: invoice.sunatEstadoCp ?? undefined,
+              nroRendicion: invoice.nroRendicion ?? undefined,
+              codLocal: invoice.codLocal != null ? String(invoice.codLocal) : undefined,
+              usuario: invoice.user?.email || undefined,
+              resumenItems: invoice.resumenItems ?? undefined,
+              glosaEditada: invoice.glosaEditada ?? undefined,
+              conceptoGasto: invoice.conceptoGasto ?? undefined,
+            }
+
+            let rowsInserted: number
+            if (isCajaChica) {
+              rowsInserted = await sqlService.insertCajaChicaInvoice(invoiceDataForInsert)
+            } else {
+              rowsInserted = await sqlService.insertInvoice(invoiceDataForInsert)
+            }
+
+            sqlServerSynced = rowsInserted > 0
+            if (sqlServerSynced) {
+              log.info(`SQL Server - Re-export exitoso: ${invoice.id} insertado en ${tableName}`)
+            } else {
+              log.warn(`SQL Server - Re-export rechazado por validateForSqlInsert: ${invoice.id}`)
+            }
+          } else {
+            log.warn(
+              `SQL Server - Factura ${invoice.id} no existe y aún le faltan campos requeridos ` +
+                `(totalAmount=${invoice.totalAmount}, serieNumero=${invoice.serieNumero}, invoiceDate=${invoice.invoiceDate})`
+            )
+          }
         }
 
         await sqlService.close()
       }
-    } catch (sqlError: any) {
-      console.error('⚠️ Error sincronizando con SQL Server:', sqlError.message)
+    } catch (sqlError) {
+      log.error('Error sincronizando con SQL Server', { message: getErrorMessage(sqlError) })
       // No fallar la operación principal si SQL Server falla
     }
 
@@ -255,20 +316,16 @@ export async function PATCH(
       success: true,
       invoice,
       sqlServerSynced,
-      message: 'Factura actualizada correctamente'
+      message: 'Factura actualizada correctamente',
     })
-  } catch (error: any) {
-    console.error('Error actualizando factura:', error)
-    return NextResponse.json({ error: error.message }, { status: 500 })
+  } catch (error) {
+    return ApiError.handle(error, 'api/invoices/[id]', 'Error al actualizar factura')
   }
 }
 
 // DELETE - Eliminar una factura (usa la API principal en /api/invoices?id=xxx)
 // Esta ruta simplemente redirige a la existente
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
+export async function DELETE(request: NextRequest, { params }: { params: { id: string } }) {
   try {
     // Validación CSRF
     if (!validateOrigin(request)) {
@@ -283,11 +340,30 @@ export async function DELETE(
     // Verificar que pertenece a la organización antes de eliminar
     const invoice = await prisma.invoice.findUnique({
       where: { id: params.id },
-      select: { organizationId: true }
+      select: { organizationId: true },
     })
 
     if (!invoice || invoice.organizationId !== session.user.organizationId) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    }
+
+    // Limpiar también la tabla intermedia del ERP (CntCta*DocumentosIA) antes de borrar de cockpit.
+    // FIX 2026-06-22: antes SOLO borraba de PostgreSQL -> el registro quedaba HUERFANO en el ERP
+    // y el job lo re-posteaba a la contable (causa de documentos duplicados). deleteInvoice borra de
+    // ambas tablas por ID; es fire-and-forget: si el ERP no responde, igual se borra de cockpit.
+    try {
+      const sqlService = await getSqlServerService()
+      if (sqlService) {
+        try {
+          await sqlService.deleteInvoice(params.id)
+        } finally {
+          await sqlService.close()
+        }
+      }
+    } catch (erpErr) {
+      log.warn(
+        `No se pudo limpiar el invoice ${params.id} de la intermedia del ERP (se elimina de cockpit igual): ${getErrorMessage(erpErr)}`
+      )
     }
 
     // Eliminar de PostgreSQL
@@ -300,10 +376,9 @@ export async function DELETE(
 
     return NextResponse.json({
       success: true,
-      message: 'Factura eliminada correctamente'
+      message: 'Factura eliminada correctamente',
     })
-  } catch (error: any) {
-    console.error('Error eliminando factura:', error)
-    return NextResponse.json({ error: error.message }, { status: 500 })
+  } catch (error) {
+    return ApiError.handle(error, 'api/invoices/[id]', 'Error al eliminar factura')
   }
 }

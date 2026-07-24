@@ -10,6 +10,9 @@
 import { prisma } from '@/lib/prisma'
 import { AuditAction } from '@prisma/client'
 import { NextRequest } from 'next/server'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('AuditService')
 
 export interface AuditLogData {
   action: AuditAction
@@ -31,9 +34,7 @@ export interface AuditLogData {
  */
 export function getClientInfo(request: NextRequest): { ipAddress: string; userAgent: string } {
   const forwarded = request.headers.get('x-forwarded-for')
-  const ipAddress = forwarded
-    ? forwarded.split(',')[0].trim()
-    : request.headers.get('x-real-ip') || 'unknown'
+  const ipAddress = forwarded ? forwarded.split(',')[0].trim() : request.headers.get('x-real-ip') || 'unknown'
 
   const userAgent = request.headers.get('user-agent') || 'unknown'
 
@@ -63,7 +64,7 @@ export async function logAudit(data: AuditLogData): Promise<void> {
     })
   } catch (error) {
     // No fallar la operación principal si el log falla
-    console.error('Error registrando auditoría:', error)
+    log.error('Error registrando auditoría', error)
   }
 }
 
@@ -174,11 +175,20 @@ export class AuditService {
     })
   }
 
-  async logSuccess(action: AuditAction, target?: { type: string; id: string }, details?: Record<string, any>): Promise<void> {
+  async logSuccess(
+    action: AuditAction,
+    target?: { type: string; id: string },
+    details?: Record<string, any>
+  ): Promise<void> {
     await this.log(action, target, { ...details, success: true })
   }
 
-  async logError(action: AuditAction, error: string, target?: { type: string; id: string }, details?: Record<string, any>): Promise<void> {
+  async logError(
+    action: AuditAction,
+    error: string,
+    target?: { type: string; id: string },
+    details?: Record<string, any>
+  ): Promise<void> {
     const clientInfo = this.request ? getClientInfo(this.request) : {}
 
     await logAudit({

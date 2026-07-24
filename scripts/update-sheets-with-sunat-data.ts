@@ -113,7 +113,7 @@ async function main() {
         where: { id: invoice.id },
         data: {
           razonSocialEmisor: rucData.ddpNombre,
-          vendorName: rucData.ddpNombre, // ✅ También actualizar vendorName
+          vendorName: rucData.ddpNombre, // También actualizar vendorName
           domicilioFiscalEmisor: direccionCompleta || invoice.domicilioFiscalEmisor,
         },
       })
@@ -133,8 +133,8 @@ async function main() {
         documentType: invoice.documentType ?? undefined,
         documentTypeCode: invoice.documentTypeCode ?? undefined,
         rucEmisor: invoice.rucEmisor ?? undefined,
-        razonSocialEmisor: rucData.ddpNombre, // ✅ Dato oficial de SUNAT
-        domicilioFiscalEmisor: (direccionCompleta || invoice.domicilioFiscalEmisor) ?? undefined, // ✅ Dato oficial de SUNAT
+        razonSocialEmisor: rucData.ddpNombre, // Dato oficial de SUNAT
+        domicilioFiscalEmisor: (direccionCompleta || invoice.domicilioFiscalEmisor) ?? undefined, // Dato oficial de SUNAT
         rucReceptor: invoice.rucReceptor ?? undefined,
         dniReceptor: invoice.dniReceptor ?? undefined,
         razonSocialReceptor: invoice.razonSocialReceptor ?? undefined,

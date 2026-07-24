@@ -1,10 +1,11 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  basePath: '/gestiondocumentos',
   reactStrictMode: true,
   swcMinify: true,
   output: 'standalone',
   images: {
-    domains: ['localhost', 'cockpit.azaleia.com.pe'],
+    domains: ['localhost', 'aplicaciones.azaleia.com.pe'],
     unoptimized: process.env.NODE_ENV === 'development',
   },
   experimental: {
@@ -32,7 +33,7 @@ const nextConfig = {
       // Estilos: self + inline para Tailwind/estilos dinámicos
       "style-src 'self' 'unsafe-inline'",
       // Imágenes: self + data (base64) + blob + dominios permitidos
-      "img-src 'self' data: blob: https://cockpit.azaleia.com.pe https://*.googleapis.com",
+      "img-src 'self' data: blob: https://aplicaciones.azaleia.com.pe https://*.googleapis.com",
       // Fonts: self + data + Google Fonts
       "font-src 'self' data: https://fonts.gstatic.com",
       // Conexiones: self + APIs necesarias

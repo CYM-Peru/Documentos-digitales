@@ -4,6 +4,10 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { SqlServerService } from '@/services/sqlserver'
 import { decrypt } from '@/lib/encryption'
+import { createLogger } from '@/lib/logger'
+import { resolveSedeScope, canApproveSede } from '@/lib/sede-scope'
+
+const log = createLogger('api/gastos-reparables/bulk')
 
 /**
  * POST /api/gastos-reparables/bulk
@@ -21,20 +25,23 @@ export async function POST(request: NextRequest) {
     const { action, ids, tipoOperacion, nroRendicion, nroCajaChica } = body
 
     if (!action || !ids || !Array.isArray(ids) || ids.length === 0) {
-      return NextResponse.json(
-        { error: 'Se requiere action e ids (array)' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: 'Se requiere action e ids (array)' }, { status: 400 })
     }
 
     const userRole = session.user.role
-    const canBulkAction = ['SUPER_ADMIN', 'ORG_ADMIN', 'ADMIN', 'SUPERVISOR', 'APROBADOR', 'STAFF', 'VERIFICADOR'].includes(userRole)
+    const canBulkAction = [
+      'SUPER_ADMIN',
+      'ORG_ADMIN',
+      'ADMIN',
+      'SUPERVISOR',
+      'SUPERVISOR_TIENDAS',
+      'APROBADOR',
+      'STAFF',
+      'VERIFICADOR',
+    ].includes(userRole)
 
     if (!canBulkAction) {
-      return NextResponse.json(
-        { error: 'No tiene permisos para realizar operaciones en bloque' },
-        { status: 403 }
-      )
+      return NextResponse.json({ error: 'No tiene permisos para realizar operaciones en bloque' }, { status: 403 })
     }
 
     // Verificar que todas las planillas pertenecen a la organización
@@ -45,14 +52,23 @@ export async function POST(request: NextRequest) {
       },
       include: {
         items: true,
-        user: { select: { email: true, name: true } },
+        user: { select: { email: true, name: true, sedeId: true, sede: { select: { nombre: true } } } },
       },
     })
 
     if (planillas.length !== ids.length) {
+      return NextResponse.json({ error: 'Algunas planillas no existen o no tiene permisos' }, { status: 404 })
+    }
+
+    // Candado por SEDE: en masa, un APROBADOR solo actúa sobre planillas de su sede (HQ: todas).
+    const scope = await resolveSedeScope({ id: session.user.id, role: session.user.role })
+    const ajena = planillas.find((p) => !canApproveSede(scope, p.user?.sedeId ?? null))
+    if (ajena) {
       return NextResponse.json(
-        { error: 'Algunas planillas no existen o no tiene permisos' },
-        { status: 404 }
+        {
+          error: `Hay planillas de una sede que no puedes gestionar (${ajena.user?.sede?.nombre ?? 'otra sede'}). Solo puedes actuar en tu sede.`,
+        },
+        { status: 403 }
       )
     }
 
@@ -61,24 +77,19 @@ export async function POST(request: NextRequest) {
       // Solo permitir eliminar planillas no aprobadas (o admin puede todo)
       const canDeleteApproved = ['SUPER_ADMIN', 'ORG_ADMIN'].includes(userRole)
 
-      const toDelete = planillas.filter(p =>
-        canDeleteApproved || p.estadoAprobacion !== 'APROBADA'
-      )
+      const toDelete = planillas.filter((p) => canDeleteApproved || p.estadoAprobacion !== 'APROBADA')
 
       if (toDelete.length === 0) {
-        return NextResponse.json(
-          { error: 'No se pueden eliminar planillas aprobadas' },
-          { status: 400 }
-        )
+        return NextResponse.json({ error: 'No se pueden eliminar planillas aprobadas' }, { status: 400 })
       }
 
       // Primero eliminar items, luego planillas
       await prisma.gastoReparableItem.deleteMany({
-        where: { planillaId: { in: toDelete.map(p => p.id) } },
+        where: { planillaId: { in: toDelete.map((p) => p.id) } },
       })
 
       const deleted = await prisma.gastoReparablePlanilla.deleteMany({
-        where: { id: { in: toDelete.map(p => p.id) } },
+        where: { id: { in: toDelete.map((p) => p.id) } },
       })
 
       return NextResponse.json({
@@ -92,10 +103,7 @@ export async function POST(request: NextRequest) {
     // === ASIGNAR EN BLOQUE ===
     if (action === 'assign') {
       if (!tipoOperacion || !['RENDICION', 'CAJA_CHICA'].includes(tipoOperacion)) {
-        return NextResponse.json(
-          { error: 'Debe especificar RENDICION o CAJA_CHICA' },
-          { status: 400 }
-        )
+        return NextResponse.json({ error: 'Debe especificar RENDICION o CAJA_CHICA' }, { status: 400 })
       }
 
       const nro = tipoOperacion === 'RENDICION' ? nroRendicion : nroCajaChica
@@ -107,22 +115,15 @@ export async function POST(request: NextRequest) {
       }
 
       // Solo asignar planillas aprobadas y no asignadas
-      const toAssign = planillas.filter(p =>
-        p.estadoAprobacion === 'APROBADA' &&
-        !p.nroRendicion &&
-        !p.nroCajaChica
-      )
+      const toAssign = planillas.filter((p) => p.estadoAprobacion === 'APROBADA' && !p.nroRendicion && !p.nroCajaChica)
 
       if (toAssign.length === 0) {
-        return NextResponse.json(
-          { error: 'No hay planillas aprobadas sin asignar' },
-          { status: 400 }
-        )
+        return NextResponse.json({ error: 'No hay planillas aprobadas sin asignar' }, { status: 400 })
       }
 
       // Actualizar en PostgreSQL
       await prisma.gastoReparablePlanilla.updateMany({
-        where: { id: { in: toAssign.map(p => p.id) } },
+        where: { id: { in: toAssign.map((p) => p.id) } },
         data: {
           tipoOperacion: tipoOperacion as 'RENDICION' | 'CAJA_CHICA',
           nroRendicion: tipoOperacion === 'RENDICION' ? nro : null,
@@ -139,7 +140,7 @@ export async function POST(request: NextRequest) {
       })
 
       let sqlServerSaved = 0
-      let sqlServerErrors: string[] = []
+      const sqlServerErrors: string[] = []
 
       if (settings?.sqlServerHost) {
         try {
@@ -166,7 +167,7 @@ export async function POST(request: NextRequest) {
                 cargo: planilla.cargo || undefined,
                 dni: planilla.dni || undefined,
                 centroCosto: planilla.centroCosto || undefined,
-                totalGeneral: planilla.totalGeneral,
+                totalGeneral: Number(planilla.totalGeneral),
                 usuario: planilla.user?.email || '',
                 nroRendicion: tipoOperacion === 'RENDICION' ? nro : undefined,
                 nroCajaChica: tipoOperacion === 'CAJA_CHICA' ? nro : undefined,
@@ -174,20 +175,21 @@ export async function POST(request: NextRequest) {
                 items: planilla.items.map((item) => ({
                   fechaGasto: item.fechaGasto || undefined,
                   concepto: item.concepto || undefined,
-                  importe: item.importe,
+                  importe: Number(item.importe),
                 })),
               }
 
               await sqlService.insertGastoReparableEnDocumentosIA(sqlData)
               sqlServerSaved++
             } catch (err: any) {
-              sqlServerErrors.push(`${planilla.nroPlanilla}: ${err.message}`)
+              log.error('Error sincronizando planilla', err)
+              sqlServerErrors.push(`${planilla.nroPlanilla}: Error al sincronizar con SQL Server`)
             }
           }
 
           await sqlService.close()
-        } catch (error: any) {
-          console.error('Error conectando a SQL Server:', error)
+        } catch (error) {
+          log.error('Error conectando a SQL Server', error)
         }
       }
 
@@ -201,15 +203,9 @@ export async function POST(request: NextRequest) {
       })
     }
 
-    return NextResponse.json(
-      { error: 'Acción no válida. Use "delete" o "assign"' },
-      { status: 400 }
-    )
-  } catch (error: any) {
-    console.error('Bulk operation error:', error)
-    return NextResponse.json(
-      { error: error.message || 'Error en operación en bloque' },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: 'Acción no válida. Use "delete" o "assign"' }, { status: 400 })
+  } catch (error) {
+    log.error('Bulk operation error', error)
+    return NextResponse.json({ error: 'Error en operación en bloque' }, { status: 500 })
   }
 }

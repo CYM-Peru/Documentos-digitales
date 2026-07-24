@@ -89,7 +89,7 @@ async function main() {
         where: { id: invoice.id },
         data: {
           razonSocialEmisor: rucData.ddpNombre,
-          vendorName: rucData.ddpNombre, // ✅ También actualizar vendorName
+          vendorName: rucData.ddpNombre, // También actualizar vendorName
           domicilioFiscalEmisor:
             direccionCompleta || invoice.domicilioFiscalEmisor || null,
         },

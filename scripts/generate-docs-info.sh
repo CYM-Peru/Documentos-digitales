@@ -14,7 +14,8 @@ OUTPUT_DIR="/opt/invoice-system/docs-data"
 
 # 1. Información de la base de datos
 echo "1️⃣  Extrayendo información de base de datos..."
-PGPASSWORD=azaleia_pg_2025_secure psql -h db.oifpvdrmibxqftnqxmsb.supabase.co -U whatsapp_user -d postgres -c "\dt invoice_system.*" > "$OUTPUT_DIR/db-tables.txt" 2>&1
+# La contraseña se toma del entorno (export PGPASSWORD=... antes de correr este script).
+psql -h db.oifpvdrmibxqftnqxmsb.supabase.co -U whatsapp_user -d postgres -c "\dt invoice_system.*" > "$OUTPUT_DIR/db-tables.txt" 2>&1
 
 # 2. Estructura de modelos Prisma
 echo "2️⃣  Copiando schema de Prisma..."

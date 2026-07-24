@@ -15,6 +15,9 @@ import * as crypto from 'crypto'
 import * as bcrypt from 'bcryptjs'
 import * as nodemailer from 'nodemailer'
 import { prisma } from '@/lib/prisma'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('PasswordRecovery')
 
 // ===========================================================================================
 // INTERFACES Y TIPOS
@@ -64,7 +67,7 @@ export class PasswordRecoveryService {
       const settings = await prisma.notificationSettings.findFirst()
 
       if (!settings?.smtpHost || !settings?.smtpUser || !settings?.smtpPass) {
-        console.log('⚠️ Configuración SMTP no completa')
+        log.info('⚠️ Configuración SMTP no completa')
         return false
       }
 
@@ -74,12 +77,12 @@ export class PasswordRecoveryService {
         smtpUser: settings.smtpUser,
         smtpPass: settings.smtpPass,
         smtpSecure: settings.smtpSecure || false,
-        emailFrom: settings.emailFrom || settings.smtpUser
+        emailFrom: settings.emailFrom || settings.smtpUser,
       }
 
       return true
     } catch (error) {
-      console.error('❌ Error cargando configuración SMTP:', error)
+      log.error('❌ Error cargando configuración SMTP:', error)
       return false
     }
   }
@@ -98,11 +101,11 @@ export class PasswordRecoveryService {
       secure: this.config.smtpSecure,
       auth: {
         user: this.config.smtpUser,
-        pass: this.config.smtpPass
+        pass: this.config.smtpPass,
       },
       tls: {
-        rejectUnauthorized: false // Para Office365
-      }
+        rejectUnauthorized: false, // Para Office365
+      },
     })
   }
 
@@ -136,16 +139,13 @@ export class PasswordRecoveryService {
       // Buscar usuario por email o username (case insensitive)
       const user = await prisma.user.findFirst({
         where: {
-          OR: [
-            { email: email.toLowerCase() },
-            { username: email.toUpperCase() }
-          ]
-        }
+          OR: [{ email: email.toLowerCase() }, { username: email.toUpperCase() }],
+        },
       })
 
       if (!user) {
         // Por seguridad, no revelamos si el email existe o no
-        console.log(`⚠️ Intento de recuperación para email no existente: ${email}`)
+        log.warn(`Intento de recuperacion para email no existente: ${email}`)
         return null
       }
 
@@ -153,12 +153,12 @@ export class PasswordRecoveryService {
       await prisma.passwordResetToken.updateMany({
         where: {
           userId: user.id,
-          used: false
+          used: false,
         },
         data: {
           used: true,
-          usedAt: new Date()
-        }
+          usedAt: new Date(),
+        },
       })
 
       // Generar nuevo token
@@ -172,20 +172,19 @@ export class PasswordRecoveryService {
           userId: user.id,
           token: tokenHash,
           expiresAt,
-          used: false
-        }
+          used: false,
+        },
       })
 
-      console.log(`✅ Token de recuperación generado para usuario: ${user.email}`)
+      log.info(`Token de recuperacion generado para usuario: ${user.email}`)
 
       return {
         token, // Token en texto plano (solo lo devolvemos aquí, nunca lo guardamos)
         expiresAt,
-        userId: user.id
+        userId: user.id,
       }
-
     } catch (error) {
-      console.error('❌ Error creando token de reseteo:', error)
+      log.error('❌ Error creando token de reseteo:', error)
       return null
     }
   }
@@ -200,11 +199,7 @@ export class PasswordRecoveryService {
    * @param token Token de reseteo (en texto plano)
    * @param userName Nombre del usuario (opcional)
    */
-  async sendResetEmail(
-    email: string,
-    token: string,
-    userName?: string
-  ): Promise<PasswordResetResult> {
+  async sendResetEmail(email: string, token: string, userName?: string): Promise<PasswordResetResult> {
     try {
       // Cargar configuración SMTP
       const configLoaded = await this.loadConfig()
@@ -212,7 +207,7 @@ export class PasswordRecoveryService {
         return {
           success: false,
           message: 'Configuración SMTP no disponible',
-          error: 'SMTP_NOT_CONFIGURED'
+          error: 'SMTP_NOT_CONFIGURED',
         }
       }
 
@@ -230,22 +225,21 @@ export class PasswordRecoveryService {
         from: this.config!.emailFrom,
         to: email,
         subject: '🔐 Recuperación de Contraseña - Sistema Cockpit',
-        html: htmlContent
+        html: htmlContent,
       })
 
-      console.log(`✅ Email de recuperación enviado a: ${email}`)
+      log.info(`Email de recuperacion enviado a: ${email}`)
 
       return {
         success: true,
-        message: 'Email de recuperación enviado correctamente'
+        message: 'Email de recuperación enviado correctamente',
       }
-
     } catch (error: any) {
-      console.error('❌ Error enviando email de recuperación:', error)
+      log.error('❌ Error enviando email de recuperación:', error)
       return {
         success: false,
         message: 'Error al enviar el email',
-        error: error.message
+        error: error.message,
       }
     }
   }
@@ -450,30 +444,29 @@ export class PasswordRecoveryService {
       const tokenHash = this.hashToken(token)
 
       const resetToken = await prisma.passwordResetToken.findUnique({
-        where: { token: tokenHash }
+        where: { token: tokenHash },
       })
 
       // Verificaciones de seguridad
       if (!resetToken) {
-        console.log('⚠️ Token no encontrado')
+        log.info('⚠️ Token no encontrado')
         return null
       }
 
       if (resetToken.used) {
-        console.log('⚠️ Token ya fue utilizado')
+        log.info('⚠️ Token ya fue utilizado')
         return null
       }
 
       if (resetToken.expiresAt < new Date()) {
-        console.log('⚠️ Token expirado')
+        log.info('⚠️ Token expirado')
         return null
       }
 
-      console.log(`✅ Token válido para usuario: ${resetToken.userId}`)
+      log.info(`Token valido para usuario: ${resetToken.userId}`)
       return resetToken.userId
-
     } catch (error) {
-      console.error('❌ Error validando token:', error)
+      log.error('❌ Error validando token:', error)
       return null
     }
   }
@@ -492,7 +485,7 @@ export class PasswordRecoveryService {
         return {
           success: false,
           message: 'Token inválido o expirado',
-          error: 'INVALID_TOKEN'
+          error: 'INVALID_TOKEN',
         }
       }
 
@@ -501,7 +494,7 @@ export class PasswordRecoveryService {
         return {
           success: false,
           message: 'La contraseña debe tener al menos 6 caracteres',
-          error: 'WEAK_PASSWORD'
+          error: 'WEAK_PASSWORD',
         }
       }
 
@@ -511,7 +504,7 @@ export class PasswordRecoveryService {
       // Actualizar contraseña del usuario
       await prisma.user.update({
         where: { id: userId },
-        data: { passwordHash }
+        data: { passwordHash },
       })
 
       // Marcar token como usado
@@ -520,23 +513,22 @@ export class PasswordRecoveryService {
         where: { token: tokenHash },
         data: {
           used: true,
-          usedAt: new Date()
-        }
+          usedAt: new Date(),
+        },
       })
 
-      console.log(`✅ Contraseña actualizada para usuario: ${userId}`)
+      log.info(`Contrasena actualizada para usuario: ${userId}`)
 
       return {
         success: true,
-        message: 'Contraseña actualizada correctamente'
+        message: 'Contraseña actualizada correctamente',
       }
-
     } catch (error: any) {
-      console.error('❌ Error reseteando contraseña:', error)
+      log.error('❌ Error reseteando contraseña:', error)
       return {
         success: false,
         message: 'Error al actualizar la contraseña',
-        error: error.message
+        error: error.message,
       }
     }
   }
@@ -553,18 +545,14 @@ export class PasswordRecoveryService {
     try {
       const result = await prisma.passwordResetToken.deleteMany({
         where: {
-          OR: [
-            { expiresAt: { lt: new Date() } },
-            { used: true }
-          ]
-        }
+          OR: [{ expiresAt: { lt: new Date() } }, { used: true }],
+        },
       })
 
-      console.log(`🧹 Tokens limpiados: ${result.count}`)
+      log.info(`Tokens limpiados: ${result.count}`)
       return result.count
-
     } catch (error) {
-      console.error('❌ Error limpiando tokens expirados:', error)
+      log.error('❌ Error limpiando tokens expirados:', error)
       return 0
     }
   }
@@ -580,24 +568,24 @@ export class PasswordRecoveryService {
         secure: config.smtpSecure,
         auth: {
           user: config.smtpUser,
-          pass: config.smtpPass
+          pass: config.smtpPass,
         },
         tls: {
-          rejectUnauthorized: false
-        }
+          rejectUnauthorized: false,
+        },
       })
 
       await transporter.verify()
 
       return {
         success: true,
-        message: 'Conexión SMTP exitosa'
+        message: 'Conexión SMTP exitosa',
       }
     } catch (error: any) {
       return {
         success: false,
         message: 'Error de conexión SMTP',
-        error: error.message
+        error: error.message,
       }
     }
   }

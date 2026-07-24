@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { apiUrl, assetUrl } from '@/lib/api-url'
 
 export function useNotifications() {
   const [permission, setPermission] = useState<NotificationPermission>('default')
@@ -17,7 +18,7 @@ export function useNotifications() {
     // Register service worker
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker
-        .register('/sw.js')
+        .register(apiUrl('/sw.js'))
         .then((reg) => {
           console.log('Service Worker registered:', reg)
           setRegistration(reg)
@@ -80,8 +81,8 @@ export function useNotifications() {
       // Show notification through service worker
       await registration.showNotification(title, {
         ...options,
-        icon: options?.icon || '/favicon.ico',
-        badge: options?.badge || '/favicon.ico',
+        icon: options?.icon || assetUrl('/favicon.ico'),
+        badge: options?.badge || assetUrl('/favicon.ico'),
         requireInteraction: true,
       })
     } else {

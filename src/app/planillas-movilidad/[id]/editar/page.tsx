@@ -3,6 +3,9 @@
 import { useEffect, useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter, useParams } from 'next/navigation'
+import { Pencil, FileText, User, Car, AlertTriangle, Save } from '@/lib/icons'
+import { toast } from '@/lib/toast'
+import { apiUrl } from '@/lib/api-url'
 
 interface MovilidadGasto {
   id?: number
@@ -52,11 +55,11 @@ export default function EditarPlanillaPage() {
   const cargarPlanilla = async () => {
     try {
       setLoading(true)
-      const response = await fetch(`/api/planillas-movilidad/${planillaId}`)
+      const response = await fetch(apiUrl(`/api/planillas-movilidad/${planillaId}`))
       const data = await response.json()
 
       if (!data.success) {
-        alert('Error al cargar la planilla')
+        toast.error('Error al cargar la planilla')
         router.push('/')
         return
       }
@@ -71,22 +74,20 @@ export default function EditarPlanillaPage() {
       const isCreator = p.userId === session?.user?.id
 
       if (!isAdmin && !isCreator) {
-        alert('No tienes permisos para editar esta planilla')
+        toast.warning('No tienes permisos para editar esta planilla')
         router.push('/')
         return
       }
 
       // Los admins pueden editar planillas pendientes o rechazadas
       // Los usuarios normales solo pueden editar rechazadas
-      const editableStates = isAdmin
-        ? ['RECHAZADA', 'PENDIENTE_APROBACION']
-        : ['RECHAZADA']
+      const editableStates = isAdmin ? ['RECHAZADA', 'PENDIENTE_APROBACION'] : ['RECHAZADA']
 
       if (!editableStates.includes(p.estadoAprobacion)) {
         const msg = isAdmin
           ? 'Solo puedes editar planillas pendientes o rechazadas'
           : 'Solo puedes editar planillas rechazadas'
-        alert(msg)
+        toast.warning(msg)
         router.push('/')
         return
       }
@@ -104,24 +105,25 @@ export default function EditarPlanillaPage() {
 
       // Cargar gastos
       if (p.gastos && p.gastos.length > 0) {
-        setGastos(p.gastos.map((g: any) => ({
-          id: g.id,
-          fechaGasto: g.fechaGasto ? new Date(g.fechaGasto).toISOString().split('T')[0] : '',
-          motivo: g.motivo || '',
-          origen: g.origen || '',
-          destino: g.destino || '',
-          montoViaje: g.montoViaje || 0,
-        })))
+        setGastos(
+          p.gastos.map((g: any) => ({
+            id: g.id,
+            fechaGasto: g.fechaGasto ? new Date(g.fechaGasto).toISOString().split('T')[0] : '',
+            motivo: g.motivo || '',
+            origen: g.origen || '',
+            destino: g.destino || '',
+            montoViaje: g.montoViaje || 0,
+          }))
+        )
       }
 
       // Cargar campos con error
       if (p.camposConError && Array.isArray(p.camposConError)) {
         setCamposConError(p.camposConError)
       }
-
     } catch (error) {
       console.error('Error cargando planilla:', error)
-      alert('Error al cargar la planilla')
+      toast.error('Error al cargar la planilla')
       router.push('/')
     } finally {
       setLoading(false)
@@ -129,13 +131,16 @@ export default function EditarPlanillaPage() {
   }
 
   const agregarGasto = () => {
-    setGastos([...gastos, {
-      fechaGasto: new Date().toISOString().split('T')[0],
-      motivo: '',
-      origen: '',
-      destino: '',
-      montoViaje: 0,
-    }])
+    setGastos([
+      ...gastos,
+      {
+        fechaGasto: new Date().toISOString().split('T')[0],
+        motivo: '',
+        origen: '',
+        destino: '',
+        montoViaje: 0,
+      },
+    ])
   }
 
   const eliminarGasto = (index: number) => {
@@ -150,19 +155,19 @@ export default function EditarPlanillaPage() {
 
   const handleGuardar = async () => {
     if (!nombresApellidos || !cargo || !dni) {
-      alert('Por favor completa los campos obligatorios')
+      toast.warning('Por favor completa los campos obligatorios')
       return
     }
 
     if (gastos.length === 0) {
-      alert('Debes agregar al menos un gasto')
+      toast.warning('Debes agregar al menos un gasto')
       return
     }
 
     try {
       setSaving(true)
 
-      const response = await fetch(`/api/planillas-movilidad/${planillaId}`, {
+      const response = await fetch(apiUrl(`/api/planillas-movilidad/${planillaId}`), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -182,13 +187,13 @@ export default function EditarPlanillaPage() {
       const data = await response.json()
 
       if (data.success) {
-        alert('Planilla actualizada correctamente. Ahora está pendiente de aprobación nuevamente.')
+        toast.success('Planilla actualizada correctamente. Ahora está pendiente de aprobación nuevamente.')
         router.push('/')
       } else {
-        alert(data.error || 'Error al actualizar la planilla')
+        toast.error(data.error || 'Error al actualizar la planilla')
       }
     } catch (error: any) {
-      alert(error.message || 'Error al actualizar')
+      toast.error(error.message || 'Error al actualizar')
     } finally {
       setSaving(false)
     }
@@ -224,11 +229,10 @@ export default function EditarPlanillaPage() {
             Regresar
           </button>
           <h1 className="text-3xl md:text-4xl font-bold text-gray-900 mb-2">
-            ✏️ Editar Planilla de Movilidad
+            <Pencil className="w-8 h-8 inline mr-2" />
+            Editar Planilla de Movilidad
           </h1>
-          <p className="text-gray-600">
-            Corrige los campos marcados con error y vuelve a enviar
-          </p>
+          <p className="text-gray-600">Corrige los campos marcados con error y vuelve a enviar</p>
         </div>
 
         {/* Alerta de campos con error */}
@@ -236,7 +240,11 @@ export default function EditarPlanillaPage() {
           <div className="mb-6 bg-red-50 border-2 border-red-300 rounded-xl p-6">
             <h3 className="font-bold text-red-900 mb-2 flex items-center gap-2">
               <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
+                <path
+                  fillRule="evenodd"
+                  d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z"
+                  clipRule="evenodd"
+                />
               </svg>
               Campos con errores detectados
             </h3>
@@ -262,11 +270,15 @@ export default function EditarPlanillaPage() {
         <div className="bg-white rounded-2xl shadow-lg p-6 md:p-8 space-y-6">
           {/* Datos de la Planilla */}
           <div>
-            <h3 className="font-bold text-gray-900 mb-4">📄 Datos de la Planilla</h3>
+            <h3 className="font-bold text-gray-900 mb-4">
+              <FileText className="w-5 h-5 inline mr-2" />
+              Datos de la Planilla
+            </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  N° Planilla {tieneCampoError('nroPlanilla') && <span className="text-red-600">⚠️</span>}
+                  N° Planilla{' '}
+                  {tieneCampoError('nroPlanilla') && <AlertTriangle className="w-4 h-4 inline text-red-600" />}
                 </label>
                 <input
                   type="text"
@@ -277,7 +289,8 @@ export default function EditarPlanillaPage() {
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Razón Social {tieneCampoError('razonSocial') && <span className="text-red-600">⚠️</span>}
+                  Razón Social{' '}
+                  {tieneCampoError('razonSocial') && <AlertTriangle className="w-4 h-4 inline text-red-600" />}
                 </label>
                 <input
                   type="text"
@@ -288,7 +301,7 @@ export default function EditarPlanillaPage() {
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  RUC {tieneCampoError('ruc') && <span className="text-red-600">⚠️</span>}
+                  RUC {tieneCampoError('ruc') && <AlertTriangle className="w-4 h-4 inline text-red-600" />}
                 </label>
                 <input
                   type="text"
@@ -299,7 +312,7 @@ export default function EditarPlanillaPage() {
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Periodo {tieneCampoError('periodo') && <span className="text-red-600">⚠️</span>}
+                  Periodo {tieneCampoError('periodo') && <AlertTriangle className="w-4 h-4 inline text-red-600" />}
                 </label>
                 <input
                   type="text"
@@ -311,7 +324,8 @@ export default function EditarPlanillaPage() {
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Fecha Emisión {tieneCampoError('fechaEmision') && <span className="text-red-600">⚠️</span>}
+                  Fecha Emisión{' '}
+                  {tieneCampoError('fechaEmision') && <AlertTriangle className="w-4 h-4 inline text-red-600" />}
                 </label>
                 <input
                   type="date"
@@ -325,11 +339,15 @@ export default function EditarPlanillaPage() {
 
           {/* Datos del Trabajador */}
           <div>
-            <h3 className="font-bold text-gray-900 mb-4">👤 Datos del Trabajador</h3>
+            <h3 className="font-bold text-gray-900 mb-4">
+              <User className="w-5 h-5 inline mr-2" />
+              Datos del Trabajador
+            </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Nombres y Apellidos * {tieneCampoError('nombresApellidos') && <span className="text-red-600">⚠️</span>}
+                  Nombres y Apellidos *{' '}
+                  {tieneCampoError('nombresApellidos') && <AlertTriangle className="w-4 h-4 inline text-red-600" />}
                 </label>
                 <input
                   type="text"
@@ -341,7 +359,7 @@ export default function EditarPlanillaPage() {
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Cargo * {tieneCampoError('cargo') && <span className="text-red-600">⚠️</span>}
+                  Cargo * {tieneCampoError('cargo') && <AlertTriangle className="w-4 h-4 inline text-red-600" />}
                 </label>
                 <input
                   type="text"
@@ -353,7 +371,7 @@ export default function EditarPlanillaPage() {
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  DNI * {tieneCampoError('dni') && <span className="text-red-600">⚠️</span>}
+                  DNI * {tieneCampoError('dni') && <AlertTriangle className="w-4 h-4 inline text-red-600" />}
                 </label>
                 <input
                   type="text"
@@ -365,7 +383,8 @@ export default function EditarPlanillaPage() {
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Centro de Costo {tieneCampoError('centroCosto') && <span className="text-red-600">⚠️</span>}
+                  Centro de Costo{' '}
+                  {tieneCampoError('centroCosto') && <AlertTriangle className="w-4 h-4 inline text-red-600" />}
                 </label>
                 <input
                   type="text"
@@ -380,7 +399,10 @@ export default function EditarPlanillaPage() {
           {/* Gastos */}
           <div>
             <div className="flex items-center justify-between mb-4">
-              <h3 className="font-bold text-gray-900">🚗 Gastos</h3>
+              <h3 className="font-bold text-gray-900">
+                <Car className="w-5 h-5 inline mr-2" />
+                Gastos
+              </h3>
               <button
                 onClick={agregarGasto}
                 className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition-colors"
@@ -390,10 +412,19 @@ export default function EditarPlanillaPage() {
             </div>
 
             {gastos.map((gasto, index) => (
-              <div key={index} className={`mb-4 p-4 border-2 rounded-lg ${tieneCampoError(`gasto_${index}`) ? 'border-red-500 bg-red-50' : 'border-gray-200 bg-gray-50'}`}>
+              <div
+                key={index}
+                className={`mb-4 p-4 border-2 rounded-lg ${tieneCampoError(`gasto_${index}`) ? 'border-red-500 bg-red-50' : 'border-gray-200 bg-gray-50'}`}
+              >
                 <div className="flex items-center justify-between mb-3">
                   <h4 className="font-semibold text-gray-800">
-                    Gasto {index + 1} {tieneCampoError(`gasto_${index}`) && <span className="text-red-600">⚠️ Error</span>}
+                    Gasto {index + 1}{' '}
+                    {tieneCampoError(`gasto_${index}`) && (
+                      <>
+                        <AlertTriangle className="w-4 h-4 inline text-red-600 mr-1" />
+                        Error
+                      </>
+                    )}
                   </h4>
                   <button
                     onClick={() => eliminarGasto(index)}
@@ -470,7 +501,14 @@ export default function EditarPlanillaPage() {
               disabled={saving}
               className="flex-1 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white py-3 rounded-xl font-semibold transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {saving ? 'Guardando...' : '💾 Guardar y Enviar'}
+              {saving ? (
+                'Guardando...'
+              ) : (
+                <>
+                  <Save className="w-5 h-5 inline mr-2" />
+                  Guardar y Enviar
+                </>
+              )}
             </button>
           </div>
         </div>

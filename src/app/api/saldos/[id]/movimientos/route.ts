@@ -3,12 +3,13 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { TipoMovimientoSaldo, Prisma } from '@prisma/client'
+import { createLogger } from '@/lib/logger'
+import { ApiError } from '@/lib/api-error'
+
+const log = createLogger('api/saldos/[id]/movimientos')
 
 // GET: Historial de movimientos del saldo con filtros
-export async function GET(
-  request: Request,
-  { params }: { params: { id: string } }
-) {
+export async function GET(request: Request, { params }: { params: { id: string } }) {
   try {
     const session = await getServerSession(authOptions)
 
@@ -34,10 +35,10 @@ export async function GET(
           select: {
             id: true,
             name: true,
-            email: true
-          }
-        }
-      }
+            email: true,
+          },
+        },
+      },
     })
 
     if (!saldo) {
@@ -45,7 +46,9 @@ export async function GET(
     }
 
     // Verificar permisos: solo staff/admin o el propio usuario puede ver los movimientos
-    const canViewAll = ['SUPER_ADMIN', 'STAFF', 'APROBADOR', 'ORG_ADMIN'].includes(session.user.role)
+    const canViewAll = ['SUPER_ADMIN', 'STAFF', 'APROBADOR', 'ORG_ADMIN', 'SUPERVISOR_TIENDAS'].includes(
+      session.user.role
+    )
     const isOwner = saldo.userId === session.user.id
 
     if (!canViewAll && !isOwner) {
@@ -54,7 +57,7 @@ export async function GET(
 
     // Construir filtros dinámicos
     const where: Prisma.MovimientoSaldoWhereInput = {
-      saldoId
+      saldoId,
     }
 
     // Filtro por tipo de movimiento
@@ -78,7 +81,7 @@ export async function GET(
       }
     }
 
-    // 🔧 Configurar paginación con validación
+    // Configurar paginación con validación
     const take = limit ? Math.min(100, Math.max(1, parseInt(limit, 10) || 50)) : 50
     const skip = offset ? Math.max(0, parseInt(offset, 10) || 0) : 0
 
@@ -99,15 +102,15 @@ export async function GET(
           referenciaId: true,
           referenciaTipo: true,
           realizadoPorId: true,
-          createdAt: true
-        }
+          createdAt: true,
+        },
       }),
-      prisma.movimientoSaldo.count({ where })
+      prisma.movimientoSaldo.count({ where }),
     ])
 
     // Obtener información de usuarios que realizaron los movimientos
     const realizadoPorIds = movimientos
-      .map(m => m.realizadoPorId)
+      .map((m) => m.realizadoPorId)
       .filter((id): id is string => id !== null)
       .filter((id, index, self) => self.indexOf(id) === index) // únicos
 
@@ -117,27 +120,27 @@ export async function GET(
         id: true,
         name: true,
         email: true,
-        username: true
-      }
+        username: true,
+      },
     })
 
-    const usuariosMap = new Map(usuarios.map(u => [u.id, u]))
+    const usuariosMap = new Map(usuarios.map((u) => [u.id, u]))
 
     // Enriquecer movimientos con información del usuario
-    const movimientosEnriquecidos = movimientos.map(m => ({
+    const movimientosEnriquecidos = movimientos.map((m) => ({
       ...m,
-      realizadoPor: m.realizadoPorId ? usuariosMap.get(m.realizadoPorId) : null
+      realizadoPor: m.realizadoPorId ? usuariosMap.get(m.realizadoPorId) : null,
     }))
 
     // Calcular estadísticas
     const estadisticas = await prisma.movimientoSaldo.aggregate({
       where,
       _sum: {
-        monto: true
+        monto: true,
       },
       _count: {
-        id: true
-      }
+        id: true,
+      },
     })
 
     // Agrupar por tipo de movimiento
@@ -145,11 +148,11 @@ export async function GET(
       by: ['tipo'],
       where,
       _sum: {
-        monto: true
+        monto: true,
       },
       _count: {
-        id: true
-      }
+        id: true,
+      },
     })
 
     return NextResponse.json({
@@ -162,37 +165,30 @@ export async function GET(
         nombreTienda: saldo.nombreTienda,
         saldoActual: saldo.saldoActual,
         montoAsignado: saldo.montoAsignado,
-        usuario: saldo.user
+        usuario: saldo.user,
       },
       estadisticas: {
         totalMovimientos: estadisticas._count.id,
         sumaTotal: estadisticas._sum.monto || 0,
-        porTipo: porTipo.map(t => ({
+        porTipo: porTipo.map((t) => ({
           tipo: t.tipo,
           cantidad: t._count.id,
-          monto: t._sum.monto || 0
-        }))
+          monto: t._sum.monto || 0,
+        })),
       },
       filtros: {
         tipo,
         fechaDesde,
-        fechaHasta
-      }
+        fechaHasta,
+      },
     })
   } catch (error) {
-    console.error('Error al obtener movimientos:', error)
-    return NextResponse.json(
-      { error: 'Error al obtener movimientos' },
-      { status: 500 }
-    )
+    return ApiError.handle(error, 'api/saldos/[id]/movimientos', 'Error al obtener movimientos')
   }
 }
 
 // POST: Crear movimiento manual (solo para ajustes por STAFF/ADMIN)
-export async function POST(
-  request: Request,
-  { params }: { params: { id: string } }
-) {
+export async function POST(request: Request, { params }: { params: { id: string } }) {
   try {
     const session = await getServerSession(authOptions)
 
@@ -201,13 +197,10 @@ export async function POST(
     }
 
     // Solo STAFF, SUPER_ADMIN y ORG_ADMIN pueden crear movimientos manuales
-    const canCreate = ['SUPER_ADMIN', 'STAFF', 'ORG_ADMIN'].includes(session.user.role)
+    const canCreate = ['SUPER_ADMIN', 'STAFF', 'ORG_ADMIN', 'SUPERVISOR_TIENDAS'].includes(session.user.role)
 
     if (!canCreate) {
-      return NextResponse.json(
-        { error: 'No tiene permisos para crear movimientos manuales' },
-        { status: 403 }
-      )
+      return NextResponse.json({ error: 'No tiene permisos para crear movimientos manuales' }, { status: 403 })
     }
 
     const saldoId = params.id
@@ -217,22 +210,16 @@ export async function POST(
 
     // Validar datos
     if (!monto || typeof monto !== 'number' || monto === 0) {
-      return NextResponse.json(
-        { error: 'Monto inválido. Debe ser un número diferente de cero' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: 'Monto inválido. Debe ser un número diferente de cero' }, { status: 400 })
     }
 
     if (!descripcion || descripcion.trim() === '') {
-      return NextResponse.json(
-        { error: 'La descripción es requerida' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: 'La descripción es requerida' }, { status: 400 })
     }
 
     // Buscar el saldo actual
     const saldoActual = await prisma.saldoCajaChica.findUnique({
-      where: { id: saldoId }
+      where: { id: saldoId },
     })
 
     if (!saldoActual) {
@@ -240,14 +227,11 @@ export async function POST(
     }
 
     // Calcular nuevo saldo
-    const nuevoSaldo = saldoActual.saldoActual + monto
+    const nuevoSaldo = Number(saldoActual.saldoActual) + monto
 
     // Validar que el saldo no quede negativo
     if (nuevoSaldo < 0) {
-      return NextResponse.json(
-        { error: 'El movimiento resultaría en un saldo negativo' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: 'El movimiento resultaría en un saldo negativo' }, { status: 400 })
     }
 
     // Crear movimiento en transacción
@@ -256,8 +240,8 @@ export async function POST(
       const saldoActualizado = await tx.saldoCajaChica.update({
         where: { id: saldoId },
         data: {
-          saldoActual: nuevoSaldo
-        }
+          saldoActual: nuevoSaldo,
+        },
       })
 
       // 2. Crear movimiento
@@ -271,7 +255,7 @@ export async function POST(
           descripcion: descripcion.trim(),
           referenciaId: referenciaId || null,
           referenciaTipo: referenciaTipo || null,
-          realizadoPorId: session.user.id
+          realizadoPorId: session.user.id,
         },
         include: {
           saldo: {
@@ -280,12 +264,12 @@ export async function POST(
                 select: {
                   id: true,
                   name: true,
-                  email: true
-                }
-              }
-            }
-          }
-        }
+                  email: true,
+                },
+              },
+            },
+          },
+        },
       })
 
       return { saldo: saldoActualizado, movimiento }
@@ -294,13 +278,9 @@ export async function POST(
     return NextResponse.json({
       success: true,
       message: 'Movimiento creado exitosamente',
-      data: resultado
+      data: resultado,
     })
   } catch (error) {
-    console.error('Error al crear movimiento:', error)
-    return NextResponse.json(
-      { error: 'Error al crear movimiento' },
-      { status: 500 }
-    )
+    return ApiError.handle(error, 'api/saldos/[id]/movimientos', 'Error al crear movimiento')
   }
 }

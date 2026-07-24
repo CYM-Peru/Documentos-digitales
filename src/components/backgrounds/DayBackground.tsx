@@ -17,7 +17,7 @@ export default function DayBackground() {
     }
 
     generateBirds()
-    const interval = setInterval(generateBirds, 25000)
+    const interval = setInterval(generateBirds, 60000) // Reduced frequency: 60s
 
     return () => clearInterval(interval)
   }, [])
@@ -99,12 +99,7 @@ export default function DayBackground() {
               animationDelay: `${bird.delay}s`,
             }}
           >
-            <svg
-              width="28"
-              height="20"
-              viewBox="0 0 28 20"
-              className="text-gray-700/60"
-            >
+            <svg width="28" height="20" viewBox="0 0 28 20" className="text-gray-700/60">
               {/* Pájaro con aleteo realista */}
               <g style={{ animation: 'smoothFlap 0.6s ease-in-out infinite' }}>
                 <path
@@ -124,8 +119,8 @@ export default function DayBackground() {
         )
       })}
 
-      {/* Partículas de luz solar */}
-      {[...Array(20)].map((_, i) => (
+      {/* Partículas de luz solar - REDUCED from 20 to 8 */}
+      {[...Array(8)].map((_, i) => (
         <div
           key={`sunbeam-${i}`}
           className="absolute w-1.5 h-1.5 bg-white/30 rounded-full"
@@ -173,7 +168,8 @@ export default function DayBackground() {
         }
 
         @keyframes wingBeat {
-          0%, 100% {
+          0%,
+          100% {
             transform: scaleY(1) rotateX(0deg);
           }
           50% {
@@ -182,7 +178,8 @@ export default function DayBackground() {
         }
 
         @keyframes smoothFlap {
-          0%, 100% {
+          0%,
+          100% {
             transform: translateY(0);
           }
           50% {
@@ -191,7 +188,8 @@ export default function DayBackground() {
         }
 
         @keyframes gentleRays {
-          0%, 100% {
+          0%,
+          100% {
             opacity: 0.15;
             transform: rotate(var(--rotation)) translateX(-50%) scaleY(1);
           }
@@ -202,7 +200,8 @@ export default function DayBackground() {
         }
 
         @keyframes floatGently {
-          0%, 100% {
+          0%,
+          100% {
             opacity: 0.2;
             transform: translateY(0) scale(1);
           }

@@ -26,7 +26,7 @@ self.addEventListener('notificationclick', (event) => {
 
   event.notification.close()
 
-  const urlToOpen = event.notification.data?.url || '/'
+  const urlToOpen = event.notification.data?.url || '/gestiondocumentos/'
   console.log('📍 Target path:', urlToOpen)
 
   event.waitUntil(
@@ -80,11 +80,11 @@ self.addEventListener('push', (event) => {
   const title = data.title || 'Notificación'
   const options = {
     body: data.body || '',
-    icon: '/favicon.ico',
-    badge: '/favicon.ico',
+    icon: '/gestiondocumentos/favicon.ico',
+    badge: '/gestiondocumentos/favicon.ico',
     tag: data.tag || 'notification',
     requireInteraction: true,
-    data: { url: data.url || '/' },
+    data: { url: data.url || '/gestiondocumentos/' },
     vibrate: [200, 100, 200], // Vibration pattern for mobile
     actions: [
       {

@@ -3,11 +3,15 @@
 import { useEffect, useState, useRef } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
+import { Download, CheckCircle2, Phone } from '@/lib/icons'
+import { toast } from '@/lib/toast'
+import { apiUrl } from '@/lib/api-url'
 
 interface Sede {
   id: string
   nombre: string
   codigo: string
+  tipo?: string
 }
 
 interface User {
@@ -15,6 +19,10 @@ interface User {
   name: string
   email: string
   username: string | null
+  phone: string | null
+  notifyOnNew: boolean | null
+  notifyOnApproval: boolean | null
+  notifyOnRejection: boolean | null
   role: string
   sedeId: string | null
   sede: Sede | null
@@ -32,7 +40,15 @@ export default function UsersPage() {
   const [sedes, setSedes] = useState<Sede[]>([])
   const [loading, setLoading] = useState(true)
   const [showCreateModal, setShowCreateModal] = useState(false)
-  const [newUser, setNewUser] = useState({ name: '', email: '', username: '', password: '', role: 'USER_L1', sedeId: '' })
+  const [newUser, setNewUser] = useState({
+    name: '',
+    email: '',
+    username: '',
+    password: '',
+    role: 'USER_L1',
+    sedeId: '',
+    phone: '',
+  })
   const [creating, setCreating] = useState(false)
   const [showEditModal, setShowEditModal] = useState(false)
   const [editingUser, setEditingUser] = useState<User | null>(null)
@@ -65,7 +81,7 @@ export default function UsersPage() {
 
   const loadUsers = async () => {
     try {
-      const response = await fetch('/api/users')
+      const response = await fetch(apiUrl('/api/users'))
       const data = await response.json()
       setUsers(data.users || [])
       setSelectedUsers(new Set()) // Limpiar selección
@@ -78,7 +94,7 @@ export default function UsersPage() {
 
   const loadSedes = async () => {
     try {
-      const response = await fetch('/api/sedes')
+      const response = await fetch(apiUrl('/api/sedes'))
       const data = await response.json()
       setSedes(data.sedes || [])
     } catch (error) {
@@ -101,12 +117,15 @@ export default function UsersPage() {
     if (selectedUsers.size === selectableUsers.length) {
       setSelectedUsers(new Set())
     } else {
-      setSelectedUsers(new Set(selectableUsers.map(u => u.id)))
+      setSelectedUsers(new Set(selectableUsers.map((u) => u.id)))
     }
   }
 
   // Usuarios que se pueden seleccionar (no incluye al usuario actual)
-  const selectableUsers = users.filter(u => u.id !== session?.user?.id)
+  const selectableUsers = users.filter((u) => u.id !== session?.user?.id)
+
+  // Solo sedes principales en dropdowns (Arica, Almacén Arica, Chilca, Tiendas Concepto)
+  const sedesPrincipales = sedes.filter((s) => s.tipo === 'SEDE_PRINCIPAL')
 
   const handleBulkAction = async () => {
     if (!bulkAction || selectedUsers.size === 0) return
@@ -114,31 +133,31 @@ export default function UsersPage() {
     setProcessingBulkAction(true)
 
     try {
-      const response = await fetch('/api/users/bulk-actions', {
+      const response = await fetch(apiUrl('/api/users/bulk-actions'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           userIds: Array.from(selectedUsers),
           action: bulkAction,
           role: bulkAction === 'CHANGE_ROLE' ? bulkActionRole : undefined,
-          sedeId: bulkAction === 'CHANGE_SEDE' ? (bulkActionSedeId || null) : undefined,
+          sedeId: bulkAction === 'CHANGE_SEDE' ? bulkActionSedeId || null : undefined,
         }),
       })
 
       const result = await response.json()
 
       if (response.ok) {
-        alert(result.message)
+        toast.success(result.message)
         setShowBulkActionModal(false)
         setBulkAction(null)
         setSelectedUsers(new Set())
         await loadUsers()
       } else {
-        alert(result.error || 'Error al realizar la acción')
+        toast.error(result.error || 'Error al realizar la acción')
       }
     } catch (error) {
       console.error('Error bulk action:', error)
-      alert('Error al realizar la acción')
+      toast.error('Error al realizar la acción')
     } finally {
       setProcessingBulkAction(false)
     }
@@ -149,26 +168,27 @@ export default function UsersPage() {
     setCreating(true)
 
     try {
-      const response = await fetch('/api/users', {
+      const response = await fetch(apiUrl('/api/users'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...newUser,
           sedeId: newUser.sedeId || null,
+          phone: newUser.phone || null,
         }),
       })
 
       if (response.ok) {
         setShowCreateModal(false)
-        setNewUser({ name: '', email: '', username: '', password: '', role: 'USER_L1', sedeId: '' })
+        setNewUser({ name: '', email: '', username: '', password: '', role: 'USER_L1', sedeId: '', phone: '' })
         await loadUsers()
       } else {
         const error = await response.json()
-        alert(error.error || 'Error al crear usuario')
+        toast.error(error.error || 'Error al crear usuario')
       }
     } catch (error) {
       console.error('Error creating user:', error)
-      alert('Error al crear usuario')
+      toast.error('Error al crear usuario')
     } finally {
       setCreating(false)
     }
@@ -181,7 +201,7 @@ export default function UsersPage() {
     setUpdating(true)
 
     try {
-      const response = await fetch(`/api/users/${editingUser.id}`, {
+      const response = await fetch(apiUrl(`/api/users/${editingUser.id}`), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -190,7 +210,11 @@ export default function UsersPage() {
           username: editingUser.username || null,
           role: editingUser.role,
           sedeId: editingUser.sedeId || null,
+          phone: editingUser.phone || null,
           active: editingUser.active ?? true,
+          notifyOnNew: editingUser.notifyOnNew,
+          notifyOnApproval: editingUser.notifyOnApproval,
+          notifyOnRejection: editingUser.notifyOnRejection,
         }),
       })
 
@@ -200,11 +224,11 @@ export default function UsersPage() {
         await loadUsers()
       } else {
         const error = await response.json()
-        alert(error.error || 'Error al actualizar usuario')
+        toast.error(error.error || 'Error al actualizar usuario')
       }
     } catch (error) {
       console.error('Error updating user:', error)
-      alert('Error al actualizar usuario')
+      toast.error('Error al actualizar usuario')
     } finally {
       setUpdating(false)
     }
@@ -214,7 +238,7 @@ export default function UsersPage() {
     if (!confirm(`¿Estás seguro de eliminar al usuario ${name}?`)) return
 
     try {
-      const response = await fetch(`/api/users?id=${id}`, {
+      const response = await fetch(apiUrl(`/api/users?id=${id}`), {
         method: 'DELETE',
       })
 
@@ -222,11 +246,11 @@ export default function UsersPage() {
         await loadUsers()
       } else {
         const error = await response.json()
-        alert(error.error || 'Error al eliminar usuario')
+        toast.error(error.error || 'Error al eliminar usuario')
       }
     } catch (error) {
       console.error('Error deleting user:', error)
-      alert('Error al eliminar usuario')
+      toast.error('Error al eliminar usuario')
     }
   }
 
@@ -239,18 +263,18 @@ export default function UsersPage() {
 
     try {
       const text = await file.text()
-      const lines = text.split('\n').filter(line => line.trim())
+      const lines = text.split('\n').filter((line) => line.trim())
 
       if (lines.length < 2) {
-        alert('El archivo CSV debe tener al menos una fila de encabezados y una de datos')
+        toast.warning('El archivo CSV debe tener al menos una fila de encabezados y una de datos')
         return
       }
 
-      const headers = lines[0].split(',').map(h => h.trim().toLowerCase())
+      const headers = lines[0].split(',').map((h) => h.trim().toLowerCase())
       const users = []
 
       for (let i = 1; i < lines.length; i++) {
-        const values = lines[i].split(',').map(v => v.trim())
+        const values = lines[i].split(',').map((v) => v.trim())
         const user: any = {}
 
         headers.forEach((header, idx) => {
@@ -267,7 +291,7 @@ export default function UsersPage() {
         }
       }
 
-      const response = await fetch('/api/users/bulk', {
+      const response = await fetch(apiUrl('/api/users/bulk'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ users }),
@@ -283,11 +307,11 @@ export default function UsersPage() {
         })
         await loadUsers()
       } else {
-        alert(result.error || 'Error al cargar usuarios')
+        toast.error(result.error || 'Error al cargar usuarios')
       }
     } catch (error) {
       console.error('Error uploading CSV:', error)
-      alert('Error al procesar el archivo CSV')
+      toast.error('Error al procesar el archivo CSV')
     } finally {
       setBulkLoading(false)
       if (fileInputRef.current) {
@@ -323,9 +347,10 @@ export default function UsersPage() {
               </button>
               <button
                 onClick={() => setShowBulkModal(true)}
-                className="px-4 py-2 bg-green-100 text-green-700 rounded-xl font-semibold hover:bg-green-200 transition-colors"
+                className="px-4 py-2 bg-green-100 text-green-700 rounded-xl font-semibold hover:bg-green-200 transition-colors flex items-center gap-2"
               >
-                📥 Carga CSV
+                <Download className="w-4 h-4" />
+                Carga CSV
               </button>
               <button
                 onClick={() => setShowCreateModal(true)}
@@ -346,7 +371,10 @@ export default function UsersPage() {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                 </svg>
               </div>
-              <span className="font-semibold">{selectedUsers.size} usuario{selectedUsers.size > 1 ? 's' : ''} seleccionado{selectedUsers.size > 1 ? 's' : ''}</span>
+              <span className="font-semibold">
+                {selectedUsers.size} usuario{selectedUsers.size > 1 ? 's' : ''} seleccionado
+                {selectedUsers.size > 1 ? 's' : ''}
+              </span>
             </div>
             <div className="flex gap-2 flex-wrap">
               <button
@@ -357,7 +385,12 @@ export default function UsersPage() {
                 className="px-4 py-2 bg-white/20 hover:bg-white/30 text-white rounded-xl font-medium transition-colors flex items-center gap-2"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"
+                  />
                 </svg>
                 Cambiar Rol
               </button>
@@ -369,8 +402,18 @@ export default function UsersPage() {
                 className="px-4 py-2 bg-white/20 hover:bg-white/30 text-white rounded-xl font-medium transition-colors flex items-center gap-2"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"
+                  />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"
+                  />
                 </svg>
                 Cambiar Sede
               </button>
@@ -382,7 +425,12 @@ export default function UsersPage() {
                 className="px-4 py-2 bg-red-500 hover:bg-red-600 text-white rounded-xl font-medium transition-colors flex items-center gap-2"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                  />
                 </svg>
                 Eliminar
               </button>
@@ -413,6 +461,7 @@ export default function UsersPage() {
                   <th className="px-4 py-4 text-left font-semibold">Nombre</th>
                   <th className="px-4 py-4 text-left font-semibold">Email</th>
                   <th className="px-4 py-4 text-left font-semibold">Usuario</th>
+                  <th className="px-4 py-4 text-left font-semibold">WhatsApp</th>
                   <th className="px-4 py-4 text-left font-semibold">Rol</th>
                   <th className="px-4 py-4 text-left font-semibold">Sede</th>
                   <th className="px-4 py-4 text-left font-semibold">Docs</th>
@@ -445,27 +494,59 @@ export default function UsersPage() {
                       </td>
                       <td className="px-4 py-3 text-gray-600 text-sm">{user.email}</td>
                       <td className="px-4 py-3 text-gray-600 text-sm font-mono">{user.username || '-'}</td>
+                      <td className="px-4 py-3 text-gray-600 text-sm">
+                        {user.phone ? (
+                          <span className="flex items-center gap-1 text-green-600">
+                            <Phone className="w-3.5 h-3.5" />
+                            {user.phone}
+                          </span>
+                        ) : (
+                          <span className="text-gray-400">-</span>
+                        )}
+                      </td>
                       <td className="px-4 py-3">
-                        <span className={`px-3 py-1 rounded-full text-xs font-semibold ${
-                          user.role === 'SUPER_ADMIN' ? 'bg-purple-100 text-purple-700' :
-                          user.role === 'ORG_ADMIN' ? 'bg-indigo-100 text-indigo-700' :
-                          user.role === 'VERIFICADOR' ? 'bg-amber-100 text-amber-700' :
-                          user.role === 'APROBADOR' ? 'bg-green-100 text-green-700' :
-                          user.role === 'STAFF' ? 'bg-teal-100 text-teal-700' :
-                          user.role === 'USER_L3' ? 'bg-pink-100 text-pink-700' :
-                          user.role === 'USER_L2' ? 'bg-cyan-100 text-cyan-700' :
-                          user.role === 'USER_L1_TIENDAS' ? 'bg-orange-100 text-orange-700' :
-                          'bg-blue-100 text-blue-700'
-                        }`}>
-                          {user.role === 'ORG_ADMIN' ? 'Admin' :
-                           user.role === 'SUPER_ADMIN' ? 'Super Admin' :
-                           user.role === 'VERIFICADOR' ? 'Verificador' :
-                           user.role === 'APROBADOR' ? 'Aprobador' :
-                           user.role === 'STAFF' ? 'Staff' :
-                           user.role === 'USER_L3' ? 'Asesor L3' :
-                           user.role === 'USER_L2' ? 'Usuario L2' :
-                           user.role === 'USER_L1_TIENDAS' ? 'Usuario L1 Tiendas' :
-                           'Usuario L1'}
+                        <span
+                          className={`px-3 py-1 rounded-full text-xs font-semibold ${
+                            user.role === 'SUPER_ADMIN'
+                              ? 'bg-purple-100 text-purple-700'
+                              : user.role === 'ORG_ADMIN'
+                                ? 'bg-indigo-100 text-indigo-700'
+                                : user.role === 'VERIFICADOR'
+                                  ? 'bg-amber-100 text-amber-700'
+                                  : user.role === 'APROBADOR'
+                                    ? 'bg-green-100 text-green-700'
+                                    : user.role === 'STAFF'
+                                      ? 'bg-teal-100 text-teal-700'
+                                      : user.role === 'USER_L3'
+                                        ? 'bg-pink-100 text-pink-700'
+                                        : user.role === 'USER_L2'
+                                          ? 'bg-cyan-100 text-cyan-700'
+                                          : user.role === 'USER_L1_TIENDAS'
+                                            ? 'bg-orange-100 text-orange-700'
+                                            : user.role === 'SUPERVISOR_TIENDAS'
+                                              ? 'bg-emerald-100 text-emerald-700'
+                                              : 'bg-blue-100 text-blue-700'
+                          }`}
+                        >
+                          {user.role === 'ORG_ADMIN'
+                            ? 'Admin'
+                            : user.role === 'SUPER_ADMIN'
+                              ? 'Super Admin'
+                              : user.role === 'VERIFICADOR'
+                                ? 'Verificador'
+                                : user.role === 'APROBADOR'
+                                  ? 'Aprobador'
+                                  : user.role === 'SUPERVISOR_TIENDAS'
+                                    ? 'Sup. Tiendas'
+                                    : user.role === 'STAFF'
+                                      ? 'Staff'
+                                      : user.role === 'USER_L3'
+                                        ? 'Asesor L3'
+                                        : user.role === 'USER_L2'
+                                          ? 'Usuario L2'
+                                          : user.role === 'USER_L1_TIENDAS'
+                                            ? 'Usuario L1 Tiendas'
+                                            : 'Usuario L1'}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-gray-600 text-sm">
@@ -499,11 +580,7 @@ export default function UsersPage() {
             </table>
           </div>
 
-          {users.length === 0 && (
-            <div className="text-center py-12 text-gray-500">
-              No hay usuarios registrados
-            </div>
-          )}
+          {users.length === 0 && <div className="text-center py-12 text-gray-500">No hay usuarios registrados</div>}
         </div>
       </div>
 
@@ -519,17 +596,22 @@ export default function UsersPage() {
           }}
         >
           <div className="bg-white rounded-3xl max-w-md w-full shadow-2xl relative z-[51]">
-            <div className={`p-6 rounded-t-3xl ${
-              bulkAction === 'DELETE'
-                ? 'bg-gradient-to-r from-red-600 to-rose-600'
-                : 'bg-gradient-to-r from-indigo-600 to-purple-600'
-            } text-white`}>
+            <div
+              className={`p-6 rounded-t-3xl ${
+                bulkAction === 'DELETE'
+                  ? 'bg-gradient-to-r from-red-600 to-rose-600'
+                  : 'bg-gradient-to-r from-indigo-600 to-purple-600'
+              } text-white`}
+            >
               <h3 className="font-bold text-xl">
                 {bulkAction === 'CHANGE_ROLE' && 'Cambiar Rol'}
                 {bulkAction === 'CHANGE_SEDE' && 'Cambiar Sede'}
                 {bulkAction === 'DELETE' && 'Eliminar Usuarios'}
               </h3>
-              <p className="text-white/80 text-sm mt-1">{selectedUsers.size} usuario{selectedUsers.size > 1 ? 's' : ''} seleccionado{selectedUsers.size > 1 ? 's' : ''}</p>
+              <p className="text-white/80 text-sm mt-1">
+                {selectedUsers.size} usuario{selectedUsers.size > 1 ? 's' : ''} seleccionado
+                {selectedUsers.size > 1 ? 's' : ''}
+              </p>
             </div>
             <div className="p-6">
               {bulkAction === 'CHANGE_ROLE' && (
@@ -546,6 +628,7 @@ export default function UsersPage() {
                     <option value="USER_L3">Asesor L3 (Planillas con destino)</option>
                     <option value="VERIFICADOR">Verificador (Asociar planillas)</option>
                     <option value="APROBADOR">Aprobador (Aprobar planillas)</option>
+                    <option value="SUPERVISOR_TIENDAS">Supervisor Tiendas (Gestiona cajas chicas)</option>
                     <option value="STAFF">Staff (Ver todo)</option>
                     <option value="ORG_ADMIN">Administrador</option>
                   </select>
@@ -561,8 +644,10 @@ export default function UsersPage() {
                     className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-gray-900 bg-white"
                   >
                     <option value="">Sin sede asignada</option>
-                    {sedes.map(sede => (
-                      <option key={sede.id} value={sede.id}>{sede.nombre}</option>
+                    {sedesPrincipales.map((sede) => (
+                      <option key={sede.id} value={sede.id}>
+                        {sede.nombre}
+                      </option>
                     ))}
                   </select>
                 </div>
@@ -674,6 +759,18 @@ export default function UsersPage() {
                   />
                 </div>
                 <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">WhatsApp</label>
+                  <input
+                    type="tel"
+                    value={newUser.phone}
+                    onChange={(e) => setNewUser({ ...newUser, phone: e.target.value })}
+                    className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-gray-900 bg-white"
+                    autoComplete="off"
+                    placeholder="999888777"
+                  />
+                  <p className="text-xs text-gray-500 mt-1">Para notificaciones. Formato: 999888777 (9 dígitos)</p>
+                </div>
+                <div>
                   <label className="block text-sm font-semibold text-gray-700 mb-2">Rol</label>
                   <select
                     value={newUser.role}
@@ -686,11 +783,10 @@ export default function UsersPage() {
                     <option value="USER_L3">Asesor L3 (Planillas con destino)</option>
                     <option value="VERIFICADOR">Verificador (Asociar planillas)</option>
                     <option value="APROBADOR">Aprobador (Aprobar planillas)</option>
+                    <option value="SUPERVISOR_TIENDAS">Supervisor Tiendas (Gestiona cajas chicas)</option>
                     <option value="STAFF">Staff (Ver todo)</option>
                     <option value="ORG_ADMIN">Administrador</option>
-                    {session?.user.role === 'SUPER_ADMIN' && (
-                      <option value="SUPER_ADMIN">Super Administrador</option>
-                    )}
+                    {session?.user.role === 'SUPER_ADMIN' && <option value="SUPER_ADMIN">Super Administrador</option>}
                   </select>
                 </div>
                 <div>
@@ -701,8 +797,10 @@ export default function UsersPage() {
                     className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-gray-900 bg-white"
                   >
                     <option value="">Sin sede asignada</option>
-                    {sedes.map(sede => (
-                      <option key={sede.id} value={sede.id}>{sede.nombre}</option>
+                    {sedesPrincipales.map((sede) => (
+                      <option key={sede.id} value={sede.id}>
+                        {sede.nombre}
+                      </option>
                     ))}
                   </select>
                 </div>
@@ -782,6 +880,47 @@ export default function UsersPage() {
                   <p className="text-xs text-gray-500 mt-1">Opcional. Se convertirá a mayúsculas</p>
                 </div>
                 <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">WhatsApp</label>
+                  <input
+                    type="tel"
+                    value={editingUser.phone || ''}
+                    onChange={(e) => setEditingUser({ ...editingUser, phone: e.target.value || null })}
+                    className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-gray-900 bg-white"
+                    placeholder="999888777"
+                  />
+                  <p className="text-xs text-gray-500 mt-1">Para notificaciones. Formato: 999888777 (9 dígitos)</p>
+                </div>
+                {/* Preferencias de notificación WhatsApp - solo APROBADOR y SUPER_ADMIN */}
+                {['APROBADOR', 'SUPER_ADMIN'].includes(editingUser.role) && (
+                  <div className="bg-blue-50 p-4 rounded-xl border-2 border-blue-200 space-y-3">
+                    <p className="text-sm font-semibold text-blue-800 flex items-center gap-2">
+                      <Phone className="w-4 h-4" />
+                      Preferencias de Notificacion WhatsApp
+                    </p>
+                    {[
+                      { key: 'notifyOnNew' as const, label: 'Nuevas planillas creadas' },
+                      { key: 'notifyOnApproval' as const, label: 'Planillas aprobadas' },
+                      { key: 'notifyOnRejection' as const, label: 'Planillas rechazadas' },
+                    ].map(({ key, label }) => (
+                      <div key={key} className="flex items-center justify-between">
+                        <span className="text-sm text-gray-700">{label}</span>
+                        <select
+                          value={editingUser[key] === null ? 'null' : editingUser[key] === true ? 'true' : 'false'}
+                          onChange={(e) => {
+                            const val = e.target.value === 'null' ? null : e.target.value === 'true'
+                            setEditingUser({ ...editingUser, [key]: val })
+                          }}
+                          className="px-3 py-1.5 border border-gray-300 rounded-lg text-sm text-gray-900 bg-white focus:ring-2 focus:ring-blue-500"
+                        >
+                          <option value="null">Usar global</option>
+                          <option value="true">Siempre recibir</option>
+                          <option value="false">Nunca recibir</option>
+                        </select>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div>
                   <label className="block text-sm font-semibold text-gray-700 mb-2">Rol</label>
                   <select
                     value={editingUser.role}
@@ -794,11 +933,10 @@ export default function UsersPage() {
                     <option value="USER_L3">Asesor L3 (Planillas con destino)</option>
                     <option value="VERIFICADOR">Verificador (Asociar planillas)</option>
                     <option value="APROBADOR">Aprobador (Aprobar planillas)</option>
+                    <option value="SUPERVISOR_TIENDAS">Supervisor Tiendas (Gestiona cajas chicas)</option>
                     <option value="STAFF">Staff (Ver todo)</option>
                     <option value="ORG_ADMIN">Administrador</option>
-                    {session?.user.role === 'SUPER_ADMIN' && (
-                      <option value="SUPER_ADMIN">Super Administrador</option>
-                    )}
+                    {session?.user.role === 'SUPER_ADMIN' && <option value="SUPER_ADMIN">Super Administrador</option>}
                   </select>
                 </div>
                 <div>
@@ -809,8 +947,10 @@ export default function UsersPage() {
                     className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-gray-900 bg-white"
                   >
                     <option value="">Sin sede asignada</option>
-                    {sedes.map(sede => (
-                      <option key={sede.id} value={sede.id}>{sede.nombre}</option>
+                    {sedesPrincipales.map((sede) => (
+                      <option key={sede.id} value={sede.id}>
+                        {sede.nombre}
+                      </option>
                     ))}
                   </select>
                 </div>
@@ -819,7 +959,9 @@ export default function UsersPage() {
                     <div>
                       <span className="block text-sm font-semibold text-gray-700">Estado del Usuario</span>
                       <span className="block text-xs text-gray-500 mt-1">
-                        {editingUser.active ? 'Usuario activo - puede iniciar sesión' : 'Usuario inactivo - no puede iniciar sesión'}
+                        {editingUser.active
+                          ? 'Usuario activo - puede iniciar sesión'
+                          : 'Usuario inactivo - no puede iniciar sesión'}
                       </span>
                     </div>
                     <div className="relative">
@@ -836,12 +978,18 @@ export default function UsersPage() {
                 <div className="bg-amber-50 p-4 rounded-xl border-2 border-amber-200">
                   <p className="text-sm text-amber-800 font-medium flex items-center gap-2">
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
+                      />
                     </svg>
                     Nota sobre contraseñas
                   </p>
                   <p className="text-xs text-amber-700 mt-2">
-                    No puedes cambiar la contraseña desde aquí. El usuario debe usar la opción de recuperación de contraseña.
+                    No puedes cambiar la contraseña desde aquí. El usuario debe usar la opción de recuperación de
+                    contraseña.
                   </p>
                 </div>
               </div>
@@ -882,7 +1030,10 @@ export default function UsersPage() {
         >
           <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl relative z-[51]">
             <div className="bg-gradient-to-r from-green-600 to-emerald-600 text-white p-6 rounded-t-3xl">
-              <h3 className="font-bold text-xl">📥 Carga Masiva de Usuarios</h3>
+              <h3 className="font-bold text-xl flex items-center gap-2">
+                <Download className="w-5 h-5" />
+                Carga Masiva de Usuarios
+              </h3>
               <p className="text-green-100 text-sm mt-1">Sube un archivo CSV con los usuarios</p>
             </div>
             <div className="p-6">
@@ -893,37 +1044,42 @@ export default function UsersPage() {
                   <p className="text-gray-500">Juan Perez,jperez@azaleia.com.pe,JPEREZ,USER,Arica,MiClave123</p>
                 </div>
                 <div className="mt-3 text-sm text-gray-600 space-y-1">
-                  <p>• <strong>nombre</strong> y <strong>email</strong> son obligatorios</p>
-                  <p>• <strong>nombre</strong>: se formateará a Título automáticamente</p>
-                  <p>• <strong>rol</strong>: USER, VERIFICADOR, STAFF, ADMIN</p>
-                  <p>• <strong>sede</strong>: Arica, Lurín (o código ARICA, LURIN)</p>
-                  <p>• <strong>password</strong>: si no se especifica, será "Azaleia2025"</p>
+                  <p>
+                    • <strong>nombre</strong> y <strong>email</strong> son obligatorios
+                  </p>
+                  <p>
+                    • <strong>nombre</strong>: se formateará a Título automáticamente
+                  </p>
+                  <p>
+                    • <strong>rol</strong>: USER, VERIFICADOR, STAFF, ADMIN
+                  </p>
+                  <p>
+                    • <strong>sede</strong>: Arica, Lurín (o código ARICA, LURIN)
+                  </p>
+                  <p>
+                    • <strong>password</strong>: si no se especifica, será "Azaleia2025"
+                  </p>
                 </div>
               </div>
 
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".csv"
-                onChange={handleBulkUpload}
-                className="hidden"
-              />
+              <input ref={fileInputRef} type="file" accept=".csv" onChange={handleBulkUpload} className="hidden" />
 
               {bulkResult && (
                 <div className={`mb-4 p-4 rounded-xl ${bulkResult.errors.length > 0 ? 'bg-yellow-50' : 'bg-green-50'}`}>
                   <p className="font-semibold text-gray-900">Resultado:</p>
-                  <p className="text-green-700">✅ Creados: {bulkResult.created}</p>
-                  <p className="text-gray-600">⏭️ Omitidos (ya existían): {bulkResult.skipped}</p>
+                  <p className="text-green-700 flex items-center gap-1">
+                    <CheckCircle2 className="w-4 h-4" />
+                    Creados: {bulkResult.created}
+                  </p>
+                  <p className="text-gray-600">Omitidos (ya existían): {bulkResult.skipped}</p>
                   {bulkResult.errors.length > 0 && (
                     <div className="mt-2">
-                      <p className="text-red-700">❌ Errores:</p>
+                      <p className="text-red-700">Errores:</p>
                       <ul className="text-sm text-red-600 list-disc ml-4">
                         {bulkResult.errors.slice(0, 5).map((err, i) => (
                           <li key={i}>{err}</li>
                         ))}
-                        {bulkResult.errors.length > 5 && (
-                          <li>...y {bulkResult.errors.length - 5} más</li>
-                        )}
+                        {bulkResult.errors.length > 5 && <li>...y {bulkResult.errors.length - 5} más</li>}
                       </ul>
                     </div>
                   )}

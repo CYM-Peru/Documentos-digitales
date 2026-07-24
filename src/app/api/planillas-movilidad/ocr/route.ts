@@ -8,6 +8,13 @@ import { writeFile, mkdir } from 'fs/promises'
 import { join } from 'path'
 import { existsSync } from 'fs'
 import sharp from 'sharp'
+import { rateLimitMiddleware, RATE_LIMIT_CONFIGS } from '@/lib/rate-limit'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('api/planillas-movilidad/ocr')
+
+const MAX_FILE_SIZE = 10 * 1024 * 1024 // 10MB
+const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif']
 
 /**
  * POST /api/planillas-movilidad/ocr
@@ -22,6 +29,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
+    // Rate limiting - OCR consume API externa costosa
+    const rateLimitResponse = rateLimitMiddleware(request, RATE_LIMIT_CONFIGS.ocr, session.user.id)
+    if (rateLimitResponse) return rateLimitResponse
+
     const formData = await request.formData()
     const file = formData.get('file') as File
 
@@ -29,7 +40,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'No file provided' }, { status: 400 })
     }
 
-    console.log('🚗 [PLANILLA OCR] Procesando imagen:', file.name, `(${(file.size / 1024).toFixed(0)}KB)`)
+    // Validar tamaño
+    if (file.size > MAX_FILE_SIZE) {
+      return NextResponse.json({ error: 'El archivo excede el tamaño máximo de 10MB' }, { status: 400 })
+    }
+
+    // Validar tipo MIME
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+      return NextResponse.json({ error: 'Tipo de archivo no permitido. Use JPEG, PNG o WebP.' }, { status: 400 })
+    }
+
+    log.info(`[PLANILLA OCR] Procesando imagen: ${file.name} (${(file.size / 1024).toFixed(0)}KB)`)
 
     // Obtener configuración de la organización
     const settings = await prisma.organizationSettings.findUnique({
@@ -37,15 +58,12 @@ export async function POST(request: NextRequest) {
     })
 
     if (!settings?.geminiApiKey) {
-      return NextResponse.json(
-        { error: 'Gemini API no configurada. Contacta al administrador.' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: 'Gemini API no configurada. Contacta al administrador.' }, { status: 400 })
     }
 
     // Procesar imagen
     const bytes = await file.arrayBuffer()
-    let buffer = Buffer.from(bytes)
+    const buffer = Buffer.from(bytes)
 
     // Optimizar imagen para OCR
     let processedBuffer: Buffer
@@ -53,10 +71,10 @@ export async function POST(request: NextRequest) {
       const image = sharp(buffer)
       const metadata = await image.metadata()
 
-      console.log('📸 Imagen original:', {
-        size: `${metadata.width}x${metadata.height}`,
-        format: metadata.format,
-      })
+      // Validar dimensiones mínimas para OCR
+      if (metadata.width && metadata.height && (metadata.width < 100 || metadata.height < 100)) {
+        return NextResponse.json({ error: 'La imagen es demasiado pequeña. Mínimo 100x100 píxeles.' }, { status: 400 })
+      }
 
       // Redimensionar si es muy grande (mantener buena calidad para OCR)
       if (metadata.width && metadata.width > 3000) {
@@ -68,19 +86,17 @@ export async function POST(request: NextRequest) {
           .jpeg({ quality: 90 })
           .toBuffer()
       } else {
-        processedBuffer = await sharp(buffer)
-          .jpeg({ quality: 90 })
-          .toBuffer()
+        processedBuffer = await sharp(buffer).jpeg({ quality: 90 }).toBuffer()
       }
 
-      console.log('✓ Imagen procesada:', `${(processedBuffer.length / 1024).toFixed(0)}KB`)
+      log.info(`Imagen procesada: ${(processedBuffer.length / 1024).toFixed(0)}KB`)
     } catch (error) {
-      console.error('Error procesando imagen:', error)
+      log.error('Error procesando imagen', error)
       processedBuffer = buffer
     }
 
     // Guardar imagen temporalmente
-    const uploadDir = join(process.cwd(), 'public', 'uploads', session.user.organizationId, 'planillas')
+    const uploadDir = join('/opt/invoice-system/data/uploads', session.user.organizationId, 'planillas')
     if (!existsSync(uploadDir)) {
       await mkdir(uploadDir, { recursive: true })
     }
@@ -91,7 +107,7 @@ export async function POST(request: NextRequest) {
     await writeFile(filePath, processedBuffer)
     const imageUrl = `/api/uploads/${session.user.organizationId}/planillas/${fileName}`
 
-    console.log('💾 Imagen guardada:', imageUrl)
+    log.info(`Imagen guardada: ${imageUrl}`)
 
     // Procesar con Gemini Vision
     const geminiService = new GeminiService({
@@ -99,10 +115,10 @@ export async function POST(request: NextRequest) {
       model: settings.geminiModel || 'gemini-2.0-flash-exp',
     })
 
-    console.log('🤖 Enviando a Gemini Vision...')
+    log.info('Enviando a Gemini Vision...')
     const extractedData = await geminiService.analyzePlanillaMovilidad(processedBuffer)
 
-    console.log('✅ Datos extraídos:', {
+    log.info('Datos extraídos', {
       nombresApellidos: extractedData.nombresApellidos,
       gastosCount: extractedData.gastos?.length || 0,
       totalGeneral: extractedData.totalGeneral,
@@ -114,11 +130,8 @@ export async function POST(request: NextRequest) {
       imageUrl,
       data: extractedData,
     })
-  } catch (error: any) {
-    console.error('❌ Planilla OCR error:', error)
-    return NextResponse.json(
-      { error: error.message || 'Error procesando la planilla' },
-      { status: 500 }
-    )
+  } catch (error) {
+    log.error('Planilla OCR error', error)
+    return NextResponse.json({ error: 'Error procesando la planilla' }, { status: 500 })
   }
 }

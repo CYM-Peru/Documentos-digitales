@@ -15,7 +15,7 @@ export default function NightBackground() {
     }
 
     generateShootingStars()
-    const interval = setInterval(generateShootingStars, 20000)
+    const interval = setInterval(generateShootingStars, 60000) // Reduced frequency: 60s
 
     return () => clearInterval(interval)
   }, [])
@@ -44,8 +44,8 @@ export default function NightBackground() {
         </div>
       </div>
 
-      {/* Campo de estrellas con diferentes tamaños y brillos */}
-      {[...Array(150)].map((_, i) => {
+      {/* Campo de estrellas con diferentes tamaños y brillos - REDUCED from 150 to 30 */}
+      {[...Array(30)].map((_, i) => {
         const size = Math.random() * 2.5
         const brightness = 0.3 + Math.random() * 0.7
 
@@ -148,8 +148,8 @@ export default function NightBackground() {
       <div className="absolute top-1/4 left-1/3 w-96 h-96 bg-purple-600/5 rounded-full blur-[120px] animate-pulse-slow" />
       <div className="absolute bottom-1/3 right-1/4 w-80 h-80 bg-blue-600/5 rounded-full blur-[100px] animate-float-delayed" />
 
-      {/* Partículas flotantes etéreas */}
-      {[...Array(25)].map((_, i) => (
+      {/* Partículas flotantes etéreas - REDUCED from 25 to 8 */}
+      {[...Array(8)].map((_, i) => (
         <div
           key={`particle-${i}`}
           className="absolute w-1 h-1 bg-blue-200/30 rounded-full"
@@ -167,7 +167,8 @@ export default function NightBackground() {
 
       <style jsx>{`
         @keyframes twinkle {
-          0%, 100% {
+          0%,
+          100% {
             opacity: 0.3;
             transform: scale(0.8);
           }
@@ -195,7 +196,8 @@ export default function NightBackground() {
         }
 
         @keyframes etherealFloat {
-          0%, 100% {
+          0%,
+          100% {
             opacity: 0;
             transform: translateY(0) translateX(0) scale(0.5);
           }
@@ -212,7 +214,8 @@ export default function NightBackground() {
         }
 
         @keyframes pulse-slow {
-          0%, 100% {
+          0%,
+          100% {
             opacity: 0.8;
             transform: scale(1);
           }
@@ -223,7 +226,8 @@ export default function NightBackground() {
         }
 
         @keyframes float-delayed {
-          0%, 100% {
+          0%,
+          100% {
             transform: translate(0, 0);
           }
           50% {

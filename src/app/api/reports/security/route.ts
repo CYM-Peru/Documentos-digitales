@@ -3,6 +3,9 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import * as fs from 'fs'
 import * as path from 'path'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('api/reports/security')
 
 export async function GET() {
   try {
@@ -33,7 +36,7 @@ export async function GET() {
     }
 
     if (!filePath) {
-      console.error('File not found in paths:', possiblePaths)
+      log.error('File not found in paths', { possiblePaths })
     }
 
     if (!fs.existsSync(filePath)) {
@@ -48,8 +51,8 @@ export async function GET() {
         'Content-Disposition': 'attachment; filename="REPORTE_SEGURIDAD_2024.docx"',
       },
     })
-  } catch (error: any) {
-    console.error('Error downloading report:', error)
+  } catch (error) {
+    log.error('Error downloading report', error)
     return NextResponse.json({ error: 'Error al descargar' }, { status: 500 })
   }
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
+import { apiUrl, assetUrl } from '@/lib/api-url'
 
 interface GastoItem {
   id: string
@@ -48,7 +49,7 @@ export default function PrintGastoReparablePage() {
   useEffect(() => {
     const loadPlanilla = async () => {
       try {
-        const response = await fetch(`/api/gastos-reparables/${params.id}`)
+        const response = await fetch(apiUrl(`/api/gastos-reparables/${params.id}`))
         const data = await response.json()
         if (data.success) {
           setPlanilla(data.planilla)
@@ -134,7 +135,7 @@ export default function PrintGastoReparablePage() {
           <div className="flex justify-between items-start">
             <div className="flex items-start gap-4">
               <img
-                src="/logos/aza-logo___fd6b04ba7fbeb476c60b5e703bd653aa.svg"
+                src={assetUrl('/logos/aza-logo___fd6b04ba7fbeb476c60b5e703bd653aa.svg')}
                 alt="Logo Azaleia"
                 className="h-16 w-auto object-contain"
                 style={{ maxHeight: '64px' }}
@@ -143,77 +144,141 @@ export default function PrintGastoReparablePage() {
                 }}
               />
               <div>
-                <h1 className="text-2xl font-bold text-gray-900" style={{ color: '#111827' }}>PLANILLA DE GASTOS REPARABLES</h1>
-                <p className="text-sm text-gray-600 mt-1" style={{ color: '#4B5563' }}>{planilla.razonSocial || 'CALZADOS AZALEIA PERU S.A.'}</p>
-                <p className="text-sm text-gray-600" style={{ color: '#4B5563' }}>RUC: {planilla.ruc || '20374412524'}</p>
+                <h1 className="text-2xl font-bold text-gray-900" style={{ color: '#111827' }}>
+                  PLANILLA DE GASTOS REPARABLES
+                </h1>
+                <p className="text-sm text-gray-600 mt-1" style={{ color: '#4B5563' }}>
+                  {planilla.razonSocial || 'CALZADOS AZALEIA PERU S.A.'}
+                </p>
+                <p className="text-sm text-gray-600" style={{ color: '#4B5563' }}>
+                  RUC: {planilla.ruc || '20374412524'}
+                </p>
               </div>
             </div>
             <div className="text-right">
-              <p className="text-lg font-bold text-gray-900" style={{ color: '#111827' }}>N° {planilla.nroPlanilla || 'S/N'}</p>
-              <p className="text-sm text-gray-600" style={{ color: '#4B5563' }}>Periodo: {planilla.periodo || 'N/A'}</p>
-              <p className="text-sm text-gray-600" style={{ color: '#4B5563' }}>Fecha: {formatDate(planilla.fechaEmision)}</p>
+              <p className="text-lg font-bold text-gray-900" style={{ color: '#111827' }}>
+                N° {planilla.nroPlanilla || 'S/N'}
+              </p>
+              <p className="text-sm text-gray-600" style={{ color: '#4B5563' }}>
+                Periodo: {planilla.periodo || 'N/A'}
+              </p>
+              <p className="text-sm text-gray-600" style={{ color: '#4B5563' }}>
+                Fecha: {formatDate(planilla.fechaEmision)}
+              </p>
             </div>
           </div>
         </div>
 
         {/* Datos del Trabajador */}
         <div className="mb-6 bg-gray-50 p-4 rounded-lg border border-gray-200">
-          <h2 className="text-lg font-bold text-gray-900 mb-3" style={{ color: '#111827' }}>DATOS DEL TRABAJADOR</h2>
+          <h2 className="text-lg font-bold text-gray-900 mb-3" style={{ color: '#111827' }}>
+            DATOS DEL TRABAJADOR
+          </h2>
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <p className="text-xs text-gray-600 font-semibold" style={{ color: '#4B5563' }}>Nombres y Apellidos:</p>
-              <p className="text-sm text-gray-900 font-bold" style={{ color: '#111827' }}>{planilla.nombresApellidos}</p>
+              <p className="text-xs text-gray-600 font-semibold" style={{ color: '#4B5563' }}>
+                Nombres y Apellidos:
+              </p>
+              <p className="text-sm text-gray-900 font-bold" style={{ color: '#111827' }}>
+                {planilla.nombresApellidos}
+              </p>
             </div>
             <div>
-              <p className="text-xs text-gray-600 font-semibold" style={{ color: '#4B5563' }}>DNI:</p>
-              <p className="text-sm text-gray-900" style={{ color: '#111827' }}>{planilla.dni}</p>
+              <p className="text-xs text-gray-600 font-semibold" style={{ color: '#4B5563' }}>
+                DNI:
+              </p>
+              <p className="text-sm text-gray-900" style={{ color: '#111827' }}>
+                {planilla.dni}
+              </p>
             </div>
             <div>
-              <p className="text-xs text-gray-600 font-semibold" style={{ color: '#4B5563' }}>Cargo:</p>
-              <p className="text-sm text-gray-900" style={{ color: '#111827' }}>{planilla.cargo}</p>
+              <p className="text-xs text-gray-600 font-semibold" style={{ color: '#4B5563' }}>
+                Cargo:
+              </p>
+              <p className="text-sm text-gray-900" style={{ color: '#111827' }}>
+                {planilla.cargo}
+              </p>
             </div>
             <div>
-              <p className="text-xs text-gray-600 font-semibold" style={{ color: '#4B5563' }}>Centro de Costo:</p>
-              <p className="text-sm text-gray-900" style={{ color: '#111827' }}>{planilla.centroCosto || 'N/A'}</p>
+              <p className="text-xs text-gray-600 font-semibold" style={{ color: '#4B5563' }}>
+                Centro de Costo:
+              </p>
+              <p className="text-sm text-gray-900" style={{ color: '#111827' }}>
+                {planilla.centroCosto || 'N/A'}
+              </p>
             </div>
           </div>
         </div>
 
         {/* Tabla de Items de Gasto */}
         <div className="mb-6">
-          <h2 className="text-lg font-bold text-gray-900 mb-3" style={{ color: '#111827' }}>DETALLE DE GASTOS REPARABLES</h2>
+          <h2 className="text-lg font-bold text-gray-900 mb-3" style={{ color: '#111827' }}>
+            DETALLE DE GASTOS REPARABLES
+          </h2>
           <table className="w-full border-collapse border border-gray-300">
             <thead>
               <tr className="bg-rose-700 text-white">
-                <th className="border border-gray-300 px-2 py-2 text-left text-xs font-bold" style={{ color: 'white' }}>N°</th>
-                <th className="border border-gray-300 px-2 py-2 text-left text-xs font-bold" style={{ color: 'white' }}>FECHA</th>
-                <th className="border border-gray-300 px-2 py-2 text-left text-xs font-bold" style={{ color: 'white' }}>TIPO DOC</th>
-                <th className="border border-gray-300 px-2 py-2 text-left text-xs font-bold" style={{ color: 'white' }}>CONCEPTO</th>
-                <th className="border border-gray-300 px-2 py-2 text-left text-xs font-bold" style={{ color: 'white' }}>TIPO GASTO</th>
-                <th className="border border-gray-300 px-2 py-2 text-right text-xs font-bold" style={{ color: 'white' }}>IMPORTE (S/)</th>
+                <th className="border border-gray-300 px-2 py-2 text-left text-xs font-bold" style={{ color: 'white' }}>
+                  N°
+                </th>
+                <th className="border border-gray-300 px-2 py-2 text-left text-xs font-bold" style={{ color: 'white' }}>
+                  FECHA
+                </th>
+                <th className="border border-gray-300 px-2 py-2 text-left text-xs font-bold" style={{ color: 'white' }}>
+                  TIPO DOC
+                </th>
+                <th className="border border-gray-300 px-2 py-2 text-left text-xs font-bold" style={{ color: 'white' }}>
+                  CONCEPTO
+                </th>
+                <th className="border border-gray-300 px-2 py-2 text-left text-xs font-bold" style={{ color: 'white' }}>
+                  TIPO GASTO
+                </th>
+                <th
+                  className="border border-gray-300 px-2 py-2 text-right text-xs font-bold"
+                  style={{ color: 'white' }}
+                >
+                  IMPORTE (S/)
+                </th>
               </tr>
             </thead>
             <tbody>
               {planilla.items.map((item, idx) => (
                 <tr key={item.id} className={idx % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
-                  <td className="border border-gray-300 px-2 py-2 text-xs text-center" style={{ color: '#111827' }}>{idx + 1}</td>
-                  <td className="border border-gray-300 px-2 py-2 text-xs" style={{ color: '#111827' }}>{getItemDate(item)}</td>
-                  <td className="border border-gray-300 px-2 py-2 text-xs" style={{ color: '#111827' }}>{item.tipoDoc || '-'}</td>
-                  <td className="border border-gray-300 px-2 py-2 text-xs" style={{ color: '#111827' }}>{item.concepto || '-'}</td>
-                  <td className="border border-gray-300 px-2 py-2 text-xs" style={{ color: '#111827' }}>{item.tipoGasto || '-'}</td>
-                  <td className="border border-gray-300 px-2 py-2 text-xs text-right font-semibold" style={{ color: '#111827' }}>
-                    {item.importe.toFixed(2)}
+                  <td className="border border-gray-300 px-2 py-2 text-xs text-center" style={{ color: '#111827' }}>
+                    {idx + 1}
+                  </td>
+                  <td className="border border-gray-300 px-2 py-2 text-xs" style={{ color: '#111827' }}>
+                    {getItemDate(item)}
+                  </td>
+                  <td className="border border-gray-300 px-2 py-2 text-xs" style={{ color: '#111827' }}>
+                    {item.tipoDoc || '-'}
+                  </td>
+                  <td className="border border-gray-300 px-2 py-2 text-xs" style={{ color: '#111827' }}>
+                    {item.concepto || '-'}
+                  </td>
+                  <td className="border border-gray-300 px-2 py-2 text-xs" style={{ color: '#111827' }}>
+                    {item.tipoGasto || '-'}
+                  </td>
+                  <td
+                    className="border border-gray-300 px-2 py-2 text-xs text-right font-semibold"
+                    style={{ color: '#111827' }}
+                  >
+                    {Number(item.importe).toFixed(2)}
                   </td>
                 </tr>
               ))}
             </tbody>
             <tfoot>
               <tr className="bg-rose-700 text-white font-bold">
-                <td colSpan={5} className="border border-gray-300 px-3 py-2 text-right text-sm" style={{ color: 'white' }}>
+                <td
+                  colSpan={5}
+                  className="border border-gray-300 px-3 py-2 text-right text-sm"
+                  style={{ color: 'white' }}
+                >
                   TOTAL ({planilla.items.length} items):
                 </td>
                 <td className="border border-gray-300 px-3 py-2 text-right text-sm" style={{ color: 'white' }}>
-                  S/ {planilla.totalGeneral.toFixed(2)}
+                  S/ {Number(planilla.totalGeneral).toFixed(2)}
                 </td>
               </tr>
             </tfoot>
@@ -225,9 +290,15 @@ export default function PrintGastoReparablePage() {
           <div className="mb-6 bg-green-50 p-4 rounded-lg border-2 border-green-500">
             <div className="flex items-center gap-2 mb-2">
               <svg className="w-6 h-6 text-green-600" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                <path
+                  fillRule="evenodd"
+                  d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
+                  clipRule="evenodd"
+                />
               </svg>
-              <h3 className="text-lg font-bold text-green-900" style={{ color: '#14532d' }}>PLANILLA APROBADA</h3>
+              <h3 className="text-lg font-bold text-green-900" style={{ color: '#14532d' }}>
+                PLANILLA APROBADA
+              </h3>
             </div>
             <p className="text-sm text-green-800" style={{ color: '#166534' }}>
               <span className="font-semibold">Aprobado por:</span> {planilla.aprobadoPor?.name || 'N/A'}
@@ -242,9 +313,15 @@ export default function PrintGastoReparablePage() {
           <div className="mb-6 bg-yellow-50 p-4 rounded-lg border-2 border-yellow-500">
             <div className="flex items-center gap-2">
               <svg className="w-6 h-6 text-yellow-600" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z" clipRule="evenodd" />
+                <path
+                  fillRule="evenodd"
+                  d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z"
+                  clipRule="evenodd"
+                />
               </svg>
-              <h3 className="text-lg font-bold text-yellow-900" style={{ color: '#713f12' }}>PENDIENTE DE APROBACION</h3>
+              <h3 className="text-lg font-bold text-yellow-900" style={{ color: '#713f12' }}>
+                PENDIENTE DE APROBACION
+              </h3>
             </div>
           </div>
         )}
@@ -253,20 +330,31 @@ export default function PrintGastoReparablePage() {
         <div className="mt-12 grid grid-cols-2 gap-8">
           <div>
             <div className="border-t-2 border-gray-800 pt-2">
-              <p className="text-sm font-bold text-gray-900 text-center" style={{ color: '#111827' }}>{planilla.nombresApellidos}</p>
-              <p className="text-xs text-gray-600 text-center" style={{ color: '#4B5563' }}>Firma del Trabajador</p>
+              <p className="text-sm font-bold text-gray-900 text-center" style={{ color: '#111827' }}>
+                {planilla.nombresApellidos}
+              </p>
+              <p className="text-xs text-gray-600 text-center" style={{ color: '#4B5563' }}>
+                Firma del Trabajador
+              </p>
             </div>
           </div>
           <div>
             <div className="border-t-2 border-gray-800 pt-2">
-              <p className="text-sm font-bold text-gray-900 text-center" style={{ color: '#111827' }}>{planilla.aprobadoPor?.name || ''}</p>
-              <p className="text-xs text-gray-600 text-center" style={{ color: '#4B5563' }}>Firma del Aprobador</p>
+              <p className="text-sm font-bold text-gray-900 text-center" style={{ color: '#111827' }}>
+                {planilla.aprobadoPor?.name || ''}
+              </p>
+              <p className="text-xs text-gray-600 text-center" style={{ color: '#4B5563' }}>
+                Firma del Aprobador
+              </p>
             </div>
           </div>
         </div>
 
         {/* Footer */}
-        <div className="mt-8 text-center text-xs text-gray-500 border-t border-gray-300 pt-4" style={{ color: '#6B7280' }}>
+        <div
+          className="mt-8 text-center text-xs text-gray-500 border-t border-gray-300 pt-4"
+          style={{ color: '#6B7280' }}
+        >
           <p>Documento generado electronicamente - {new Date().toLocaleString('es-PE')}</p>
         </div>
 

@@ -1,5 +1,8 @@
 import { prisma } from '@/lib/prisma'
 import crypto from 'crypto'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('DuplicateDetection')
 
 interface DuplicateCheckResult {
   isDuplicate: boolean
@@ -21,13 +24,14 @@ export class DuplicateDetectionService {
    */
   static async checkByQrCode(
     qrCode: string,
-    organizationId: string
+    organizationId: string,
+    excludeInvoiceId?: string
   ): Promise<DuplicateCheckResult> {
     if (!qrCode) {
       return { isDuplicate: false, confidence: 0 }
     }
 
-    console.log('🔍 Verificando duplicado por QR code...')
+    log.info('Verificando duplicado por QR code...')
 
     const qrCodeHash = this.hashQrCode(qrCode)
 
@@ -36,6 +40,7 @@ export class DuplicateDetectionService {
         organizationId,
         qrCodeHash,
         isDuplicate: false, // Solo buscar facturas originales
+        ...(excludeInvoiceId ? { id: { not: excludeInvoiceId } } : {}),
       },
       orderBy: {
         createdAt: 'asc', // La más antigua es la original
@@ -43,7 +48,7 @@ export class DuplicateDetectionService {
     })
 
     if (existingInvoice) {
-      console.log('⚠️ Duplicado encontrado por QR code:', {
+      log.warn('Duplicado encontrado por QR code', {
         id: existingInvoice.id,
         serieNumero: existingInvoice.serieNumero,
         fecha: existingInvoice.createdAt,
@@ -66,24 +71,37 @@ export class DuplicateDetectionService {
   static async checkByRucSerieNumero(
     rucEmisor: string | null | undefined,
     serieNumero: string | null | undefined,
-    organizationId: string
+    organizationId: string,
+    excludeInvoiceId?: string
   ): Promise<DuplicateCheckResult> {
     if (!rucEmisor || !serieNumero) {
-      console.log('⚠️ Datos insuficientes para verificar por RUC+Serie+Número')
+      log.warn('Datos insuficientes para verificar por RUC+Serie+Número')
       return { isDuplicate: false, confidence: 0 }
     }
 
-    console.log('🔍 Verificando duplicado por RUC+Serie+Número:', {
+    // Normalizar serie-numero (eliminar ceros a la izquierda del correlativo)
+    const normalizeSerieNumero = (sn: string): string => {
+      const parts = sn.split('-')
+      if (parts.length === 2) {
+        return `${parts[0]}-${parseInt(parts[1], 10)}`
+      }
+      return sn
+    }
+    const normalizedSerieNumero = normalizeSerieNumero(serieNumero)
+
+    log.info('Verificando duplicado por RUC+Serie+Número', {
       rucEmisor,
       serieNumero,
+      normalizedSerieNumero,
     })
 
     const existingInvoice = await prisma.invoice.findFirst({
       where: {
         organizationId,
         rucEmisor,
-        serieNumero,
+        OR: [{ serieNumero }, { serieNumero: normalizedSerieNumero }],
         isDuplicate: false, // Solo buscar facturas originales
+        ...(excludeInvoiceId ? { id: { not: excludeInvoiceId } } : {}),
       },
       orderBy: {
         createdAt: 'asc', // La más antigua es la original
@@ -91,7 +109,7 @@ export class DuplicateDetectionService {
     })
 
     if (existingInvoice) {
-      console.log('⚠️ Duplicado encontrado por RUC+Serie+Número:', {
+      log.warn('Duplicado encontrado por RUC+Serie+Número', {
         id: existingInvoice.id,
         rucEmisor: existingInvoice.rucEmisor,
         serieNumero: existingInvoice.serieNumero,
@@ -117,12 +135,13 @@ export class DuplicateDetectionService {
     rucEmisor?: string | null
     serieNumero?: string | null
     organizationId: string
+    excludeInvoiceId?: string
   }): Promise<DuplicateCheckResult> {
-    console.log('🔍 Iniciando verificación de duplicados...')
+    log.info('Iniciando verificación de duplicados...')
 
     // 1. Verificar por QR code (máxima precisión)
     if (params.qrCode) {
-      const qrResult = await this.checkByQrCode(params.qrCode, params.organizationId)
+      const qrResult = await this.checkByQrCode(params.qrCode, params.organizationId, params.excludeInvoiceId)
       if (qrResult.isDuplicate) {
         return qrResult
       }
@@ -133,14 +152,15 @@ export class DuplicateDetectionService {
       const rucResult = await this.checkByRucSerieNumero(
         params.rucEmisor,
         params.serieNumero,
-        params.organizationId
+        params.organizationId,
+        params.excludeInvoiceId
       )
       if (rucResult.isDuplicate) {
         return rucResult
       }
     }
 
-    console.log('✅ No se encontraron duplicados')
+    log.info('No se encontraron duplicados')
     return { isDuplicate: false, confidence: 100 }
   }
 
@@ -161,7 +181,7 @@ export class DuplicateDetectionService {
       },
     })
 
-    console.log('✅ Factura marcada como duplicado:', {
+    log.info('Factura marcada como duplicado', {
       invoiceId,
       originalInvoiceId,
       method: detectionMethod,
@@ -210,12 +230,15 @@ export class DuplicateDetectionService {
       total,
       duplicates,
       duplicateRate: total > 0 ? ((duplicates / total) * 100).toFixed(2) + '%' : '0%',
-      byMethod: byMethod.reduce((acc, item) => {
-        if (item.duplicateDetectionMethod) {
-          acc[item.duplicateDetectionMethod] = item._count
-        }
-        return acc
-      }, {} as Record<string, number>),
+      byMethod: byMethod.reduce(
+        (acc, item) => {
+          if (item.duplicateDetectionMethod) {
+            acc[item.duplicateDetectionMethod] = item._count
+          }
+          return acc
+        },
+        {} as Record<string, number>
+      ),
     }
   }
 }

@@ -14,9 +14,7 @@ export function validateOrigin(request: NextRequest): boolean {
   }
 
   // Obtener el host permitido
-  const allowedHost = process.env.NEXTAUTH_URL
-    ? new URL(process.env.NEXTAUTH_URL).host
-    : 'cockpit.azaleia.com.pe'
+  const allowedHost = process.env.NEXTAUTH_URL ? new URL(process.env.NEXTAUTH_URL).host : 'aplicaciones.azaleia.com.pe'
 
   // Validar origin si existe
   if (origin) {
@@ -54,5 +52,5 @@ export function validateOrigin(request: NextRequest): boolean {
  */
 export const CSRF_ERROR_RESPONSE = {
   error: 'Forbidden - Invalid origin',
-  code: 'CSRF_ERROR'
+  code: 'CSRF_ERROR',
 }

@@ -1,7 +1,7 @@
 'use client'
 
-import { motion, useInView } from 'framer-motion'
-import { useRef, ReactNode } from 'react'
+import gsap from 'gsap'
+import { useRef, useEffect, useState, ReactNode } from 'react'
 
 interface ScaleInProps {
   children: ReactNode
@@ -15,25 +15,34 @@ interface ScaleInProps {
  * Componente que hace scale-in con fade
  * Para cards y elementos destacados
  */
-export function ScaleIn({
-  children,
-  delay = 0,
-  duration = 0.6,
-  initialScale = 0.8,
-  className = ''
-}: ScaleInProps) {
-  const ref = useRef(null)
-  const isInView = useInView(ref, { once: true, amount: 0.2 })
+export function ScaleIn({ children, delay = 0, duration = 0.6, initialScale = 0.8, className = '' }: ScaleInProps) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [hasAnimated, setHasAnimated] = useState(false)
+
+  useEffect(() => {
+    const el = ref.current
+    if (!el || hasAnimated) return
+
+    gsap.set(el, { opacity: 0, scale: initialScale })
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          gsap.to(el, { opacity: 1, scale: 1, duration, delay, ease: 'power2.out' })
+          setHasAnimated(true)
+          observer.disconnect()
+        }
+      },
+      { threshold: 0.2 }
+    )
+
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [delay, duration, initialScale, hasAnimated])
 
   return (
-    <motion.div
-      ref={ref}
-      initial={{ opacity: 0, scale: initialScale }}
-      animate={isInView ? { opacity: 1, scale: 1 } : { opacity: 0, scale: initialScale }}
-      transition={{ duration, delay }}
-      className={className}
-    >
+    <div ref={ref} className={className}>
       {children}
-    </motion.div>
+    </div>
   )
 }

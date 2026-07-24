@@ -1,4 +1,4 @@
-# 🎨 Guía de Implementación de Animaciones
+# Guía de Implementación de Animaciones
 
 ## Componentes Creados
 

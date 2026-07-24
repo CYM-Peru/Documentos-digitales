@@ -1,4 +1,7 @@
 import { prisma } from '@/lib/prisma'
+import { createLogger } from '@/lib/logger'
+
+const log = createLogger('GastoReparableCorrelativoService')
 
 /**
  * Servicio para generar correlativos únicos de planillas de gastos reparables
@@ -47,7 +50,7 @@ export class GastoReparableCorrelativoService {
           },
         })
 
-        console.log(`📋 Nuevo correlativo creado para ${year}, base: ${numeroBase}`)
+        log.info(`Nuevo correlativo creado para ${year}, base: ${numeroBase}`)
       }
 
       // Incrementar el número atómicamente
@@ -66,7 +69,7 @@ export class GastoReparableCorrelativoService {
     // Formatear como string de 6 dígitos: 100001, 100002, etc.
     const nroPlanilla = result.toString()
 
-    console.log(`📋 Correlativo generado: ${nroPlanilla}`)
+    log.info(`Correlativo generado: ${nroPlanilla}`)
 
     return nroPlanilla
   }
@@ -107,6 +110,6 @@ export class GastoReparableCorrelativoService {
       },
     })
 
-    console.log(`🔄 Correlativo reiniciado a: ${nuevoNumero}`)
+    log.info(`Correlativo reiniciado a: ${nuevoNumero}`)
   }
 }
